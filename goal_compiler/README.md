@@ -11,7 +11,7 @@ successful days a pact needs. Also writes the end-of-pact **debrief**.
 | File | What it does |
 |---|---|
 | `schema.py` | **The contracts.** `Rule` (the rule format) and the debrief input/output. Tell Jay and Reyan before changing it |
-| `rules.py` | What a rule means: `evaluate_day`, `evaluate_period`, `preview`. Pure functions |
+| `rules.py` | What a rule means: `evaluate_day`, `evaluate_period`, `preview`, and ranking a pact (`ranking_score`, `places`). Pure functions |
 | `catalogue.py` | Loads the metric catalogue (Jay's `DB/metric_catalogue.json`, or the sample until it exists) |
 | `safety.py` | Safe ranges per metric, checked in code after every compile; refuses clearly harmful goals before any AI call |
 | `service.py` | The pipeline: precheck → saved rule → similar saved rule → (research) → compile → safety check → save |
@@ -21,8 +21,8 @@ successful days a pact needs. Also writes the end-of-pact **debrief**.
 | `cli.py` | Try it from the terminal |
 | `agent/llm.py` | The only code that calls the Claude API |
 | `agent/prompts.py` | Prompts |
-| `agent/seed_rules.json` | 8 pre-approved rules for common goals (no AI call needed for these) |
-| `agent/sample_metric_catalogue.json` | Sample catalogue from the SensorBio API spec, used until Jay's exists |
+| `agent/seed_rules.json` | 9 pre-approved rules for common goals (no AI call needed for these). Thresholds checked against real participant data |
+| `agent/sample_metric_catalogue.json` | 16 metrics from the SensorBio API spec, checked against the real export. Each entry names its REST field **and** its export column. Used until Jay's exists |
 
 ## The rule format
 
@@ -69,7 +69,20 @@ A day succeeds when every condition succeeds. A day with a missing metric is **s
 
 Items 2–4 power "test this rule on my past data" (`POST /goals/{id}/preview`). Until they exist, that endpoint answers 503 with a clear message.
 
-**What you call:** to score a pact, use `goal_compiler.rules.evaluate_day(rule, day, baseline, recovery_low)` for each day and `evaluate_period(rule, days)` for the period. Then scoring and "test on my past data" always agree. `PeriodResult.completion_pct` is the leaderboard number (percent of each person's own goal). Load a pact's rule with `goal_compiler.service.get_rule(rule_id)`.
+**What you call:**
+- To score a pact, use `goal_compiler.rules.evaluate_day(rule, day, baseline, recovery_low)` for each day and `evaluate_period(rule, days)` for the period. Then scoring and "test on my past data" always agree.
+- Load a pact's rule with `goal_compiler.service.get_rule(rule_id)`.
+
+**Ranking (Jay's decision: the pact creator picks the mode):**
+- `rules.ranking_score(rule, day_results, mode)` gives one number per member; higher is better.
+  - `"improvement"`: share of the goal completed against *their own* normal, with the average day score as a tie-breaker. A beginner can beat an athlete.
+  - `"raw"`: average raw value of the rule's first metric. `at_least`: higher wins; `at_most`: lower wins; `within`: closest to their normal wins.
+- `rules.places(scores)` gives `{member: 1, 2, 2, 4}`. Ties share a place, and members with no data get `None`.
+- Use these for leaderboards so the leaderboard, coupons and friend rewards always agree on who won.
+
+**From the real-data check (2026-12-05):**
+- **Base each person's normal on as much history as possible.** Nov 24–30 was Thanksgiving week: median steps were ~4k vs ~11k after, so nearly everyone "beat their normal" the next week.
+- **HRV and recovery swing a lot night to night**, so "at or above your normal" passes about half the time by chance (45% in the data). Consider scoring those metrics on the pact's average rather than day by day.
 
 ## For Reyan (app, pact_services)
 
@@ -85,6 +98,8 @@ Items 2–4 power "test this rule on my past data" (`POST /goals/{id}/preview`).
 | POST | `/goals/{rule_id}/reject` | `{"reason": "..."}` | user said "this isn't my goal"; the reason guides the next compile |
 | POST | `/goals/{rule_id}/preview` | `{"user_id": "...", "days": 14}` | per-day results + summary ("test on my past data") |
 | POST | `/goals/debrief` | `DebriefFacts` | `{"debrief": DebriefText, "source": "ai" \| "template"}` |
+
+Debrief facts now also take `place` and `group_size` (`facts_for_member(..., place=place[m], group_size=len(members))`). Only first place is passed to the AI (`won`), so lower placings are never mentioned.
 
 `CompileResult` = `{"rule_id", "goal_text", "rule": Rule, "source": "saved" | "saved_match" | "compiled" | "precheck", "user_approved": true | false | null, "issues": [...]}`
 

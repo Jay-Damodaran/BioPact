@@ -46,10 +46,10 @@ def test_resolve():
     forfeit = service.add_reward("p1", "u1", "forfeit", "Pick the playlist next week", "everyone_who_missed")
     service.accept(forfeit["id"], "u3")
     standings = [
-        MemberStanding(user_id="u1", completion_pct=1.0, beat_normal=True, team_won=False),
-        MemberStanding(user_id="u2", completion_pct=1.0, beat_normal=False, team_won=False),
-        MemberStanding(user_id="u3", completion_pct=0.6, beat_normal=False, team_won=False),
-        MemberStanding(user_id="u4", completion_pct=0.4, beat_normal=False, team_won=False),
+        MemberStanding(user_id="u1", place=1, beat_normal=True, team_won=False),
+        MemberStanding(user_id="u2", place=1, beat_normal=False, team_won=False),
+        MemberStanding(user_id="u3", place=3, beat_normal=False, team_won=False),
+        MemberStanding(user_id="u4", place=None, beat_normal=False, team_won=False),
     ]
     out = {o.text: o.recipients for o in service.resolve("p1", standings)}
     assert out["Winner picks the restaurant"] == ["u1", "u2"]  # a tie: both get it
@@ -60,9 +60,9 @@ def test_resolve():
 
 def test_team_reward():
     service.add_reward("p1", "u1", "reward", "Team lunch if we all make it", "whole_group_if_team_wins")
-    lost = [MemberStanding(user_id="u1", completion_pct=1, beat_normal=True, team_won=False)]
+    lost = [MemberStanding(user_id="u1", place=1, beat_normal=True, team_won=False)]
     assert service.resolve("p1", lost)[0].recipients == []
-    won = [MemberStanding(user_id=u, completion_pct=1, beat_normal=True, team_won=True) for u in ("u1", "u2")]
+    won = [MemberStanding(user_id=u, place=1, beat_normal=True, team_won=True) for u in ("u1", "u2")]
     assert service.resolve("p1", won)[0].recipients == ["u1", "u2"]
 
 

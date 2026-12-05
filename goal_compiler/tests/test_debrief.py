@@ -67,3 +67,18 @@ def test_ai_unavailable_uses_template():
     agent = FakeAgent(debriefs=[AgentUnavailable("no key")])
     _, source = debrief.write_debrief(facts(), agent)
     assert source == "template"
+
+
+def test_first_place_in_template_and_facts():
+    from goal_helpers import make_rule as mk
+
+    rule = mk(kind="absolute", target=8000, days_required=4)
+    period = evaluate_period(rule, [evaluate_day(rule, {"steps": 9000}, {}) for _ in range(5)])
+    winner = debrief.facts_for_member(rule, period, [], "Steps", team_result="team_won", place=1, group_size=4)
+    second = debrief.facts_for_member(rule, period, [], "Steps", place=2, group_size=4)
+    solo = debrief.facts_for_member(rule, period, [], "Steps", place=1, group_size=1)
+    assert winner.won is True and second.won is False and solo.won is False
+    text = debrief.template_debrief(winner)
+    assert "First place" in text.headline
+    assert debrief.unsupported_numbers(text, winner) == []
+    assert "place" not in debrief.template_debrief(second).headline.lower()

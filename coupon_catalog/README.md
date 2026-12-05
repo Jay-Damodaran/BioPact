@@ -2,13 +2,19 @@
 
 **Owner:** Bilal (Person 2: AI + rewards)
 
-Sponsor coupons as a non-money reward. Following the team notes and research:
-- Everyone who **earns** a reward gets one, not just 1st place.
-- **One per person per pact.**
-- Rewards are **surprises** opened after the debrief, not prizes people play for.
-- Each reward **fits the goal** (a sleep pact gets a sleep offer).
-- **Comebacks** count.
-- **Sponsors never see who earned a coupon or any health data.**
+Sponsor coupons as a non-money reward. Team decisions (Jay, 2026-12-05):
+- **The coupon goes to first place** of each pact. Ties share first place, and each tied winner gets a coupon.
+- **The pact creator chooses how first place is decided:** improvement against each person's own baseline, or raw performance. Ranking uses `goal_compiler.rules.ranking_score` and `places`; see `goal_compiler/README.md`.
+- **The pact creator chooses the reward:**
+  - **a surprise:** picked from the catalogue to fit the goal, and hidden until opened after the pact; or
+  - **a specific offer** chosen from the catalogue when creating the pact, which members see up front.
+
+Choices of my own (Bilal), easy to change:
+- In a **solo pact**, the member "wins" if they completed the pact.
+- A winner with **fewer than 4 days of data** gets nothing, so taking the band off can never win.
+- If a **chosen offer sold out or expired** by the end of the pact, the winner gets a surprise instead.
+
+**Sponsors never see who got a coupon, or any health data.**
 
 All offers in `seed_offers.json` are **demo offers with made-up codes**. SensorBio is the first sponsor in the mock-up; every other brand is a generic placeholder.
 
@@ -16,51 +22,49 @@ All offers in `seed_offers.json` are **demo offers with made-up codes**. SensorB
 
 | File | What it does |
 |---|---|
-| `reward_rules.py` | Who earns what: `MemberResult` (the input contract) and `earned_reward()`. Pure code |
-| `service.py` | Offers, issuing coupons, wallet, reveal, redeem, sponsor stats |
-| `store.py` | The only code that touches the coupon tables (in `configs.COUPONS_DB_PATH`) |
+| `reward_rules.py` | `PactOutcome` (the input contract) and eligibility. Pure code |
+| `service.py` | Offers, checking a chosen offer, issuing coupons, wallet, reveal, redeem, sponsor stats |
+| `store.py` | The only code that touches the coupon tables (`coupon_offers`, `coupon_issued` in the one database file) |
 | `routes.py` | HTTP endpoints (below) |
 | `seed_offers.json` | Demo offers |
 
-## Who earns what
+## For Reyan (pact creation, settlement, app)
 
-At most one reward per member per pact, the first that applies:
-1. moved up a tier (`promoted`)
-2. beat their own normal (`beat_normal`)
-3. completed the pact (`completed`)
-4. came back after a missed day (`comeback_days > 0`)
+**Pact creation:** store two fields on the pact.
+- `reward_choice`: `"surprise"` or `"chosen"`.
+- `offer_id`: only when chosen. Show the list from `GET /coupons/offers?category=<rule category>`, and check the pick with `coupon_catalog.service.check_offer_choice(offer_id)`, which raises `CouponError` if the offer is unavailable.
 
-Members with fewer than 4 days of data earn nothing, so taking the band off never pays.
-
-## For Reyan (pact_services.settlement, app)
-
-At the end of a pact, for each member:
+**Settlement**, once per finished pact:
 ```python
-from coupon_catalog.reward_rules import MemberResult
-from coupon_catalog.service import issue_reward
+from goal_compiler.rules import places, ranking_score
+from coupon_catalog.reward_rules import PactOutcome, Winner
+from coupon_catalog.service import issue_rewards
 
-issue_reward(MemberResult(
-    user_id=..., pact_id=str(pact.id), category=rule.category,
-    completed=period.completed, beat_normal=..., comeback_days=period.comeback_days,
-    days_with_data=period.days_with_data, promoted=...,   # promoted: matched pacts only
-))   # safe to call twice; returns the wallet entry or None
+scores = {m: ranking_score(rule, day_results[m], pact.scoring_mode) for m in members}  # "improvement" | "raw"
+place = places(scores)                                                                   # ties share 1
+winners = [m for m in members if place[m] == 1]    # solo pact: [member] if period.completed else []
+issue_rewards(PactOutcome(
+    pact_id=str(pact.id), category=rule.category,
+    reward_choice=pact.reward_choice, offer_id=pact.offer_id,
+    winners=[Winner(user_id=m, days_with_data=periods[m].days_with_data) for m in winners],
+))   # safe to call twice; returns the winners' wallet entries
 ```
-`period` is `goal_compiler.rules.evaluate_period(...)`. `beat_normal` comes from the scoring engine.
 
 **Endpoints** (mount with `app.include_router(coupon_catalog.routes.router)`). The user comes from the `X-User-Id` header until login_consent has real login. Then override it with `app.dependency_overrides[coupon_catalog.routes.current_user] = ...`.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/coupons/offers?category=sleep` | public catalogue, no codes |
-| GET | `/coupons/wallet` | the user's coupons; unopened ones show only a `teaser` |
-| POST | `/coupons/{id}/reveal` | opens the surprise: sponsor, discount, code |
+| GET | `/coupons/offers?category=sleep` | the "choose a reward" list, no codes |
+| GET | `/coupons/offers/{offer_id}` | one offer if still available, else 404 |
+| GET | `/coupons/wallet` | the user's coupons; unopened surprises show only a `teaser` |
+| POST | `/coupons/{id}/reveal` | opens a surprise: sponsor, discount, code |
 | POST | `/coupons/{id}/redeem` | "Use coupon" (must be opened first) |
 | GET | `/coupons/sponsors/{sponsor}/stats` | totals per offer; counts under 5 show as `"<5"` |
-| POST | `/coupons/demo-drop` | `MemberResult` → issues a reward on cue. **Only when `DEMO_MODE=true`** |
+| POST | `/coupons/demo-drop` | `PactOutcome` → coupons on cue. **Only when `DEMO_MODE=true`** |
 
 ## For Jay (fair_play)
 
-Each issued coupon stores `reward_type` and a plain `reason` ("beat their own normal"), never health numbers. It can be audited without exposing data.
+Each coupon stores its `reason` ("first place") and whether it was a surprise or chosen, never health numbers. It can be audited without exposing data.
 
 ## Startup
 

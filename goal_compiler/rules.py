@@ -11,7 +11,7 @@ Day values and baselines are plain dicts keyed by metric id, e.g.
 A missing metric (absent or None) means "no data that day", which is never a fail:
 the day is skipped, not counted as zero.
 """
-from typing import Dict, List, Mapping, Optional
+from typing import Dict, List, Literal, Mapping, Optional
 
 from pydantic import BaseModel
 
@@ -26,6 +26,9 @@ BASELINE_FLOORS = {
     "steps": 2000,
     "workout_minutes": 10,
     "sleep_duration_min": 300,
+    "deep_sleep_min": 20,
+    "rem_sleep_min": 30,
+    "sleep_efficiency_pct": 50,
     "sleep_latency_min": 5,
     "awake_time_min": 5,
     "sleep_score": 20,
@@ -150,6 +153,45 @@ def evaluate_period(rule: Rule, days: List[DayResult]) -> PeriodResult:
         longest_streak=longest,
         comeback_days=comebacks,
     )
+
+
+ScoringMode = Literal["improvement", "raw"]
+
+
+def ranking_score(rule: Rule, day_results: List[DayResult], mode: ScoringMode) -> Optional[float]:
+    """One number per member for ranking a pact; higher is better. None = no data (unranked).
+
+    The pact creator picks the mode (Jay's decision):
+      improvement  how well the member did against their OWN normal: share of the goal
+                   completed, with the average day score as a tie-breaker. A beginner can
+                   beat an athlete.
+      raw          raw performance on the rule's first metric over days with data: the
+                   average value (at_least: higher wins; at_most: lower wins; within:
+                   closest to the person's normal wins).
+    """
+    with_data = [d for d in day_results if d.met is not None]
+    if not with_data:
+        return None
+    if mode == "improvement":
+        period = evaluate_period(rule, day_results)
+        return round(period.completion_pct + (period.average_score or 0) / 100, 6)
+    cond = rule.conditions[0]
+    values = []
+    for d in with_data:
+        for c in d.conditions:
+            if c.metric == cond.metric and c.value is not None:
+                values.append(c.value if cond.comparator != "within" else abs(c.value - c.target_value))
+    if not values:
+        return None
+    mean = sum(values) / len(values)
+    return round(mean if cond.comparator == "at_least" else -mean, 6)
+
+
+def places(scores: Mapping[str, Optional[float]]) -> Dict[str, Optional[int]]:
+    """Standard competition ranking: {member: 1, 2, 2, 4, ...}. Ties share a place;
+    members without a score get None."""
+    scored = [s for s in scores.values() if s is not None]
+    return {m: (None if s is None else 1 + sum(1 for other in scored if other > s)) for m, s in scores.items()}
 
 
 def preview(rule: Rule, days: List[Dict], baseline: Mapping, low_recovery_dates: Optional[set] = None) -> Dict:

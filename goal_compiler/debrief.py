@@ -32,14 +32,17 @@ def metric_change(label: str, unit: str, normal: float, average: float) -> Metri
 
 
 def facts_for_member(rule: Rule, period: PeriodResult, metric_changes: List[MetricChange], pact_title: str,
-                     team_result: str = "solo", rest_days: int = 0) -> DebriefFacts:
-    """Build the debrief input from rules.evaluate_period output plus the member's own averages."""
+                     team_result: str = "solo", rest_days: int = 0, place: Optional[int] = None,
+                     group_size: int = 1) -> DebriefFacts:
+    """Build the debrief input from rules.evaluate_period output plus the member's own averages.
+    place comes from rules.places; only first place is passed on (as won=True)."""
     return DebriefFacts(
         pact_title=pact_title, goal_summary=rule.summary, period_days=rule.period_days,
         days_with_data=period.days_with_data, days_met=period.days_met, days_required=period.days_required,
         completion_percent=round(period.completion_pct * 100), longest_streak=period.longest_streak,
         comeback_days=period.comeback_days, rest_days=rest_days, outcome=outcome_for(period),
-        team_result=team_result, metrics=metric_changes,
+        team_result=team_result, won=bool(group_size > 1 and place == 1), group_size=group_size,
+        metrics=metric_changes,
     )
 
 
@@ -68,7 +71,11 @@ def unsupported_numbers(text: DebriefText, facts: DebriefFacts) -> List[str]:
 
 def template_debrief(facts: DebriefFacts) -> DebriefText:
     """A plain debrief with no AI, used when the AI is unavailable or its numbers don't check out."""
-    if facts.outcome == "completed":
+    if facts.won:
+        headline = "First place: you won this pact!"
+        first = (f"You hit your goal on {facts.days_met} days, with {facts.days_required} as the target, "
+                 f"and finished on top. Your longest streak was {facts.longest_streak} days.")
+    elif facts.outcome == "completed":
         headline = "You did it: pact complete!"
         first = (f"You hit your goal on {facts.days_met} days, and {facts.days_required} was the target. "
                  f"Your longest streak was {facts.longest_streak} days.")
@@ -97,7 +104,7 @@ def template_debrief(facts: DebriefFacts) -> DebriefText:
         else:
             second_parts.append(f"{m.label}: right at your normal.")
     second = " ".join(second_parts) or "Keep wearing your band so the next pact has more to show you."
-    next_step = ("Start another pact while the habit is fresh." if facts.outcome == "completed"
+    next_step = ("Start another pact while the habit is fresh." if facts.outcome == "completed" or facts.won
                  else "Pick the day of the week you missed most and plan for it.")
     return DebriefText(headline=headline, paragraphs=[first, second], next_step=next_step)
 

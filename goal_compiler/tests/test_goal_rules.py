@@ -97,3 +97,38 @@ def test_preview_shape():
                   {}, low_recovery_dates={"2026-12-02"})
     assert out["summary"]["days_met"] == 2
     assert out["days"][1]["rest_day"] is True
+
+
+def test_ranking_improvement_vs_raw():
+    from goal_compiler.rules import places, ranking_score
+
+    rule = make_rule(target=110)  # steps, 110% of each person's normal
+    beginner = [evaluate_day(rule, {"steps": s}, {"steps": 3000}) for s in (3400, 3500, 3600)]
+    athlete = [evaluate_day(rule, {"steps": s}, {"steps": 15000}) for s in (15500, 15000, 16000)]
+    improvement = {"beginner": ranking_score(rule, beginner, "improvement"),
+                   "athlete": ranking_score(rule, athlete, "improvement")}
+    raw = {"beginner": ranking_score(rule, beginner, "raw"), "athlete": ranking_score(rule, athlete, "raw")}
+    assert places(improvement) == {"beginner": 1, "athlete": 2}  # the beginner beat their normal every day
+    assert places(raw) == {"athlete": 1, "beginner": 2}  # the athlete walked more
+
+
+def test_raw_direction_and_consistency():
+    from goal_compiler.rules import ranking_score
+
+    bedtime = make_rule(metric="sleep_onset_min", comparator="at_most", kind="absolute", target=720,
+                        category="sleep", rest=False)
+    early = [evaluate_day(bedtime, {"sleep_onset_min": 600}, {})]
+    late = [evaluate_day(bedtime, {"sleep_onset_min": 700}, {})]
+    assert ranking_score(bedtime, early, "raw") > ranking_score(bedtime, late, "raw")  # earlier wins
+    steady = make_rule(metric="sleep_midpoint_min", comparator="within", kind="distance_from_baseline",
+                       target=45, category="sleep", rest=False)
+    close = [evaluate_day(steady, {"sleep_midpoint_min": 905}, {"sleep_midpoint_min": 900})]
+    far = [evaluate_day(steady, {"sleep_midpoint_min": 990}, {"sleep_midpoint_min": 900})]
+    assert ranking_score(steady, close, "raw") > ranking_score(steady, far, "raw")  # most consistent wins
+
+
+def test_places_ties_and_no_data():
+    from goal_compiler.rules import places, ranking_score
+
+    assert places({"a": 0.9, "b": 0.9, "c": 0.5, "d": None}) == {"a": 1, "b": 1, "c": 3, "d": None}
+    assert ranking_score(make_rule(), [evaluate_day(make_rule(), {}, {})], "raw") is None

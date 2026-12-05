@@ -73,4 +73,4 @@ def test_debrief_endpoint_falls_back_to_template(client, fake_agent):
 
 def test_seeded_goals_listed(client):
     service.seed_saved_rules()
-    assert len(client.get("/goals").json()) == 8
+    assert len(client.get("/goals").json()) == 9

@@ -1,59 +1,53 @@
-"""Who earns a sponsor reward at the end of a pact. Pure code, no AI, no database.
+"""Who gets a sponsor coupon at the end of a pact. Pure code, no AI, no database.
 
-Design (from the team notes and research):
-  - Rewards go to everyone who earns them, not just 1st place, so they don't keep
-    rewarding the same fit people.
-  - At most one reward per person per pact.
-  - Comebacks count: returning after a missed day is rewarded, not punished.
-  - Rewards are surprises revealed after the debrief, not prizes people play for.
+Team decisions (Jay, 2026-12-05):
+  - The coupon goes to FIRST PLACE. Ties share first place, and each tied winner gets one.
+  - The pact creator chooses how first place is decided: improvement from their own
+    baseline, or raw performance (goal_compiler.rules.ranking_score + places).
+  - The pact creator chooses the reward: a surprise (picked from the catalogue to fit the
+    goal, hidden until opened) or a specific offer chosen from the catalogue up front.
 
-pact_services.settlement builds one MemberResult per member and calls
-coupon_catalog.service.issue_reward(result).
+Choices of my own (Bilal), easy to change:
+  - A solo pact's only member "wins" if they completed the pact.
+  - A winner with fewer than MIN_DAYS_WITH_DATA days of data gets nothing, so taking the
+    band off can never win a coupon.
+
+pact_services.settlement builds one PactOutcome per finished pact and calls
+coupon_catalog.service.issue_rewards(outcome).
 """
-from typing import Literal, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel
 
-RewardType = Literal["promotion", "beat_normal", "completion", "comeback"]
 Category = Literal["sleep", "movement", "recovery", "stress"]
+RewardChoice = Literal["surprise", "chosen"]
 
-MIN_DAYS_WITH_DATA = 4  # too little data -> no reward (also makes skipping the band pointless)
-
-# Best first: a member who qualifies for several gets the first one in this list.
-PRIORITY = ("promotion", "beat_normal", "completion", "comeback")
+MIN_DAYS_WITH_DATA = 4
 
 
-class MemberResult(BaseModel):
-    """One member's end-of-pact result. Built by pact_services.settlement."""
-
+class Winner(BaseModel):
     user_id: str
-    pact_id: str
-    category: Category  # the pact rule's category, used to pick a fitting offer
-    completed: bool  # rules.PeriodResult.completed
-    beat_normal: bool  # beat their own baseline over the pact (scoring_engine decides)
-    comeback_days: int  # rules.PeriodResult.comeback_days
     days_with_data: int  # rules.PeriodResult.days_with_data
-    promoted: bool = False  # moved up a tier (matched pacts only)
 
 
-def earned_reward(result: MemberResult) -> Optional[str]:
-    if result.days_with_data < MIN_DAYS_WITH_DATA:
-        return None
-    earned = {
-        "promotion": result.promoted,
-        "beat_normal": result.beat_normal,
-        "completion": result.completed,
-        "comeback": result.comeback_days > 0,
-    }
-    for reward_type in PRIORITY:
-        if earned[reward_type]:
-            return reward_type
-    return None
+class PactOutcome(BaseModel):
+    """One finished pact. Built by pact_services.settlement."""
+
+    pact_id: str
+    category: Category  # the pact rule's category; a surprise reward fits it
+    reward_choice: RewardChoice = "surprise"  # set by the pact creator
+    offer_id: Optional[int] = None  # the creator's chosen offer when reward_choice == "chosen"
+    winners: List[Winner]  # everyone in first place (rules.places == 1); for solo: the member if completed
 
 
-REASONS = {
-    "promotion": "moved up a tier",
-    "beat_normal": "beat their own normal",
-    "completion": "completed the pact",
-    "comeback": "came back after a missed day",
-}
+def eligible(outcome: PactOutcome) -> List[str]:
+    seen = set()
+    out = []
+    for w in outcome.winners:
+        if w.days_with_data >= MIN_DAYS_WITH_DATA and w.user_id not in seen:
+            seen.add(w.user_id)
+            out.append(w.user_id)
+    return out
+
+
+REASON = "first place"

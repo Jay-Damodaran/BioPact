@@ -1,79 +1,199 @@
 {
-  "_note": "Pre-approved rules loaded by goal_compiler.service.seed_saved_rules(). Common goals hit these without an AI call. Each must pass the safety limits in goal_compiler/safety.py.",
+  "_note": "Pre-approved rules loaded by goal_compiler.service.seed_saved_rules(). Common goals hit these without an AI call. Each must pass the safety limits in goal_compiler/safety.py. Thresholds checked against real participant data on 2026-12-05 (sleep-timing windows widened to 45 min, bedtime moved to midnight).",
   "rules": [
     {
       "goal_text": "Go to bed at a consistent time",
       "rule": {
-        "status": "ok", "category": "sleep", "title": "Consistent sleep schedule",
-        "summary": "Your sleep midpoint lands within 30 minutes of your normal.",
-        "conditions": [{"metric": "sleep_midpoint_min", "comparator": "within", "target_kind": "distance_from_baseline", "target": 30}],
-        "days_required": 5, "period_days": 7, "rest_day_credit": false, "user_message": ""
+        "status": "ok",
+        "category": "sleep",
+        "title": "Consistent sleep schedule",
+        "summary": "Your sleep midpoint lands within 45 minutes of your normal.",
+        "conditions": [
+          {
+            "metric": "sleep_midpoint_min",
+            "comparator": "within",
+            "target_kind": "distance_from_baseline",
+            "target": 45
+          }
+        ],
+        "days_required": 5,
+        "period_days": 7,
+        "rest_day_credit": false,
+        "user_message": ""
       }
     },
     {
       "goal_text": "Sleep 7 to 9 hours a night",
       "rule": {
-        "status": "ok", "category": "sleep", "title": "Seven to nine hours",
+        "status": "ok",
+        "category": "sleep",
+        "title": "Seven to nine hours",
         "summary": "You sleep between 7 and 9 hours.",
         "conditions": [
-          {"metric": "sleep_duration_min", "comparator": "at_least", "target_kind": "absolute", "target": 420},
-          {"metric": "sleep_duration_min", "comparator": "at_most", "target_kind": "absolute", "target": 540}
+          {
+            "metric": "sleep_duration_min",
+            "comparator": "at_least",
+            "target_kind": "absolute",
+            "target": 420
+          },
+          {
+            "metric": "sleep_duration_min",
+            "comparator": "at_most",
+            "target_kind": "absolute",
+            "target": 540
+          }
         ],
-        "days_required": 5, "period_days": 7, "rest_day_credit": false, "user_message": ""
+        "days_required": 5,
+        "period_days": 7,
+        "rest_day_credit": false,
+        "user_message": ""
       }
     },
     {
-      "goal_text": "Get to bed by 11pm",
+      "goal_text": "Get to bed by midnight",
       "rule": {
-        "status": "ok", "category": "sleep", "title": "In bed by 11",
-        "summary": "You fall asleep by 11:00 pm.",
-        "conditions": [{"metric": "sleep_onset_min", "comparator": "at_most", "target_kind": "absolute", "target": 660}],
-        "days_required": 5, "period_days": 7, "rest_day_credit": false, "user_message": ""
+        "status": "ok",
+        "category": "sleep",
+        "title": "In bed by midnight",
+        "summary": "You fall asleep by midnight.",
+        "conditions": [
+          {
+            "metric": "sleep_onset_min",
+            "comparator": "at_most",
+            "target_kind": "absolute",
+            "target": 720
+          }
+        ],
+        "days_required": 5,
+        "period_days": 7,
+        "rest_day_credit": false,
+        "user_message": ""
       }
     },
     {
       "goal_text": "Wake up at the same time every day",
       "rule": {
-        "status": "ok", "category": "sleep", "title": "Steady wake-up time",
-        "summary": "You wake up within 30 minutes of your normal time.",
-        "conditions": [{"metric": "wake_time_min", "comparator": "within", "target_kind": "distance_from_baseline", "target": 30}],
-        "days_required": 5, "period_days": 7, "rest_day_credit": false, "user_message": ""
+        "status": "ok",
+        "category": "sleep",
+        "title": "Steady wake-up time",
+        "summary": "You wake up within 45 minutes of your normal time.",
+        "conditions": [
+          {
+            "metric": "wake_time_min",
+            "comparator": "within",
+            "target_kind": "distance_from_baseline",
+            "target": 45
+          }
+        ],
+        "days_required": 5,
+        "period_days": 7,
+        "rest_day_credit": false,
+        "user_message": ""
       }
     },
     {
       "goal_text": "Beat my normal step count",
       "rule": {
-        "status": "ok", "category": "movement", "title": "Beat your normal steps",
+        "status": "ok",
+        "category": "movement",
+        "title": "Beat your normal steps",
         "summary": "You walk at least 10% more steps than your normal, and low-recovery rest days count.",
-        "conditions": [{"metric": "steps", "comparator": "at_least", "target_kind": "percent_of_baseline", "target": 110}],
-        "days_required": 5, "period_days": 7, "rest_day_credit": true, "user_message": ""
+        "conditions": [
+          {
+            "metric": "steps",
+            "comparator": "at_least",
+            "target_kind": "percent_of_baseline",
+            "target": 110
+          }
+        ],
+        "days_required": 5,
+        "period_days": 7,
+        "rest_day_credit": true,
+        "user_message": ""
       }
     },
     {
       "goal_text": "Work out three times a week",
       "rule": {
-        "status": "ok", "category": "movement", "title": "Three workouts a week",
+        "status": "ok",
+        "category": "movement",
+        "title": "Three workouts a week",
         "summary": "You record at least 20 minutes of workouts.",
-        "conditions": [{"metric": "workout_minutes", "comparator": "at_least", "target_kind": "absolute", "target": 20}],
-        "days_required": 3, "period_days": 7, "rest_day_credit": true, "user_message": ""
+        "conditions": [
+          {
+            "metric": "workout_minutes",
+            "comparator": "at_least",
+            "target_kind": "absolute",
+            "target": 20
+          }
+        ],
+        "days_required": 3,
+        "period_days": 7,
+        "rest_day_credit": true,
+        "user_message": ""
       }
     },
     {
       "goal_text": "Improve my recovery",
       "rule": {
-        "status": "ok", "category": "recovery", "title": "Better recovery",
+        "status": "ok",
+        "category": "recovery",
+        "title": "Better recovery",
         "summary": "Your recovery score is at least 5% above your normal.",
-        "conditions": [{"metric": "recovery_score", "comparator": "at_least", "target_kind": "percent_of_baseline", "target": 105}],
-        "days_required": 4, "period_days": 7, "rest_day_credit": false, "user_message": ""
+        "conditions": [
+          {
+            "metric": "recovery_score",
+            "comparator": "at_least",
+            "target_kind": "percent_of_baseline",
+            "target": 105
+          }
+        ],
+        "days_required": 4,
+        "period_days": 7,
+        "rest_day_credit": false,
+        "user_message": ""
       }
     },
     {
       "goal_text": "Bounce back better from stress",
       "rule": {
-        "status": "ok", "category": "stress", "title": "Bounce back from stress",
+        "status": "ok",
+        "category": "stress",
+        "title": "Bounce back from stress",
         "summary": "Your resting heart-rate variability is at or above your normal.",
-        "conditions": [{"metric": "resting_hrv_ms", "comparator": "at_least", "target_kind": "percent_of_baseline", "target": 100}],
-        "days_required": 4, "period_days": 7, "rest_day_credit": false, "user_message": ""
+        "conditions": [
+          {
+            "metric": "resting_hrv_ms",
+            "comparator": "at_least",
+            "target_kind": "percent_of_baseline",
+            "target": 100
+          }
+        ],
+        "days_required": 4,
+        "period_days": 7,
+        "rest_day_credit": false,
+        "user_message": ""
+      }
+    },
+    {
+      "goal_text": "Get more deep sleep",
+      "rule": {
+        "status": "ok",
+        "category": "sleep",
+        "title": "More deep sleep",
+        "summary": "Your deep sleep is at least 10% above your normal.",
+        "conditions": [
+          {
+            "metric": "deep_sleep_min",
+            "comparator": "at_least",
+            "target_kind": "percent_of_baseline",
+            "target": 110
+          }
+        ],
+        "days_required": 4,
+        "period_days": 7,
+        "rest_day_credit": false,
+        "user_message": ""
       }
     }
   ]

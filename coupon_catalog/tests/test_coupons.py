@@ -7,23 +7,23 @@ from sqlmodel import Session, select
 
 import configs
 from coupon_catalog import routes, service
-from coupon_catalog.reward_rules import MemberResult, earned_reward
+from coupon_catalog.reward_rules import PactOutcome, Winner, eligible
 from coupon_catalog.store import Offer, get_engine
 
 
-def result(user="u1", pact="p1", category="sleep", completed=True, beat=False, comebacks=0, days=7,
-           promoted=False) -> MemberResult:
-    return MemberResult(user_id=user, pact_id=pact, category=category, completed=completed, beat_normal=beat,
-                        comeback_days=comebacks, days_with_data=days, promoted=promoted)
+def outcome(winners=("u1",), pact="p1", category="sleep", choice="surprise", offer_id=None, days=7) -> PactOutcome:
+    return PactOutcome(pact_id=pact, category=category, reward_choice=choice, offer_id=offer_id,
+                       winners=[Winner(user_id=w, days_with_data=days) for w in winners])
 
 
-def test_reward_priority_and_minimum_data():
-    assert earned_reward(result(promoted=True, beat=True)) == "promotion"
-    assert earned_reward(result(beat=True)) == "beat_normal"
-    assert earned_reward(result()) == "completion"
-    assert earned_reward(result(completed=False, comebacks=2)) == "comeback"
-    assert earned_reward(result(completed=False)) is None
-    assert earned_reward(result(days=3)) is None  # too little data
+def offer_id(prefix: str) -> int:
+    with Session(get_engine()) as s:
+        return s.exec(select(Offer).where(Offer.code_prefix == prefix)).one().id
+
+
+def test_eligibility():
+    assert eligible(outcome(winners=("a", "b", "a"))) == ["a", "b"]  # ties share first; no duplicates
+    assert eligible(outcome(days=3)) == []  # too little data to win
 
 
 def test_seed_is_idempotent():
@@ -31,79 +31,78 @@ def test_seed_is_idempotent():
     assert len(service.list_offers()) == 6
 
 
-def test_offer_matches_goal_category():
-    coupon = service.issue_reward(result(category="sleep"))
-    service.reveal(coupon["id"], "u1")
-    revealed = service.wallet("u1")[0]
-    assert revealed["offer"]["sponsor"] == "Placeholder Sleep Co."
-    assert revealed["code"].startswith("SLEEP-")
+def test_surprise_fits_the_goal_and_stays_hidden():
+    [coupon] = service.issue_rewards(outcome(category="sleep"))
+    assert coupon["revealed"] is False and "code" not in coupon and coupon["reason"] == "first place"
+    opened = service.reveal(coupon["id"], "u1")
+    assert opened["offer"]["sponsor"] == "Placeholder Sleep Co."
+    assert opened["code"].startswith("SLEEP-")
 
 
-def test_reward_type_filters_offers():
-    # SensorBio's offer is only for beating your normal or moving up a tier
-    beat = service.issue_reward(result(user="a", category="movement", beat=True))
-    plain = service.issue_reward(result(user="b", category="stress"))
-    for c, user in ((beat, "a"), (plain, "b")):
-        service.reveal(c["id"], user)
-    sponsors = {service.wallet("a")[0]["offer"]["sponsor"], service.wallet("b")[0]["offer"]["sponsor"]}
-    assert sponsors == {"Placeholder Running Gear", "Placeholder Recovery Studio"}
-    promoted = service.issue_reward(result(user="c", category="sleep", promoted=True, pact="p2"))
-    service.reveal(promoted["id"], "c")
-    assert service.wallet("c")[0]["offer"]["sponsor"] in {"Placeholder Sleep Co.", "SensorBio"}
+def test_chosen_offer_is_known_up_front():
+    sb = offer_id("SB")
+    assert service.check_offer_choice(sb)["sponsor"] == "SensorBio"
+    [coupon] = service.issue_rewards(outcome(category="movement", choice="chosen", offer_id=sb))
+    assert coupon["revealed"] is True and coupon["reward_type"] == "chosen"
+    assert coupon["offer"]["sponsor"] == "SensorBio" and coupon["code"].startswith("SB-")
 
 
-def test_one_coupon_per_member_per_pact():
-    first = service.issue_reward(result())
-    second = service.issue_reward(result())
-    assert first["id"] == second["id"]
-    assert len(service.wallet("u1")) == 1
-    assert service.issue_reward(result(pact="p2"))["id"] != first["id"]
+def test_chosen_offer_that_sold_out_falls_back_to_surprise():
+    sb = offer_id("SB")
+    with Session(get_engine()) as s:
+        o = s.get(Offer, sb)
+        o.quantity_left = 0
+        s.add(o)
+        s.commit()
+    with pytest.raises(service.CouponError):
+        service.check_offer_choice(sb)
+    [coupon] = service.issue_rewards(outcome(category="movement", choice="chosen", offer_id=sb))
+    assert coupon["reward_type"] == "surprise" and coupon["revealed"] is False
 
 
-def test_no_reward_no_coupon():
-    assert service.issue_reward(result(completed=False)) is None
-    assert service.wallet("u1") == []
+def test_ties_each_get_a_coupon_once():
+    issued = service.issue_rewards(outcome(winners=("a", "b")))
+    assert sorted(c["user_id"] for c in issued) == ["a", "b"]
+    again = service.issue_rewards(outcome(winners=("a", "b")))
+    assert [c["id"] for c in again] == [c["id"] for c in issued]  # one per member per pact
+    assert len(service.wallet("a")) == 1
 
 
-def test_surprise_until_revealed_and_owner_only():
-    coupon = service.issue_reward(result())
-    hidden = service.wallet("u1")[0]
-    assert hidden["revealed"] is False and "code" not in hidden and "teaser" in hidden
+def test_owner_only_and_redeem_after_reveal():
+    [coupon] = service.issue_rewards(outcome())
     with pytest.raises(service.CouponError):
         service.reveal(coupon["id"], "someone_else")
     with pytest.raises(service.CouponError):
         service.redeem(coupon["id"], "u1")  # open it first
-    shown = service.reveal(coupon["id"], "u1")
-    assert shown["revealed"] is True and shown["code"]
+    service.reveal(coupon["id"], "u1")
     assert service.redeem(coupon["id"], "u1")["redeemed"] is True
 
 
-def test_sold_out_and_expired_offers_are_skipped():
+def test_nothing_usable_means_no_coupon():
     with Session(get_engine()) as s:
-        for o in s.exec(select(Offer).where(Offer.category == "sleep")).all():
-            o.quantity_left = 0
-            s.add(o)
-        smoothie = s.exec(select(Offer).where(Offer.code_prefix == "SIP")).one()
-        smoothie.expires_on = date.today() - timedelta(days=1)
-        s.add(smoothie)
+        for o in s.exec(select(Offer)).all():
+            if o.category in ("sleep", "any"):
+                o.expires_on = date.today() - timedelta(days=1)
+                s.add(o)
         s.commit()
-    assert service.issue_reward(result(category="sleep")) is None
+    assert service.issue_rewards(outcome(category="sleep")) == []
 
 
 def test_quantity_counts_down():
+    sleep = offer_id("SLEEP")
     with Session(get_engine()) as s:
-        o = s.exec(select(Offer).where(Offer.code_prefix == "SLEEP")).one()
+        o = s.get(Offer, sleep)
         o.quantity_left = 1
         s.add(o)
         s.commit()
-    service.issue_reward(result(user="a"))
+    service.issue_rewards(outcome())
     with Session(get_engine()) as s:
-        assert s.exec(select(Offer).where(Offer.code_prefix == "SLEEP")).one().quantity_left == 0
+        assert s.get(Offer, sleep).quantity_left == 0
 
 
 def test_sponsor_stats_hide_small_counts_and_people():
     for i in range(6):
-        c = service.issue_reward(result(user=f"u{i}"))
+        [c] = service.issue_rewards(outcome(winners=(f"u{i}",), pact=f"p{i}"))
         if i < 2:
             service.reveal(c["id"], f"u{i}")
             service.redeem(c["id"], f"u{i}")
@@ -123,10 +122,12 @@ def client():
 def test_routes(client, monkeypatch):
     assert client.get("/coupons/wallet").status_code == 401
     assert len(client.get("/coupons/offers", params={"category": "sleep"}).json()) == 3  # sleep + 2 "any"
-    payload = result().model_dump()
+    assert client.get(f"/coupons/offers/{offer_id('SB')}").json()["sponsor"] == "SensorBio"
+    assert client.get("/coupons/offers/999").status_code == 404
+    payload = outcome().model_dump()
     assert client.post("/coupons/demo-drop", json=payload).status_code == 404  # demo mode off
     monkeypatch.setattr(configs, "DEMO_MODE", True)
-    coupon = client.post("/coupons/demo-drop", json=payload).json()
+    [coupon] = client.post("/coupons/demo-drop", json=payload).json()
     headers = {"X-User-Id": "u1"}
     assert client.post(f"/coupons/{coupon['id']}/redeem", headers=headers).status_code == 409
     assert client.post(f"/coupons/{coupon['id']}/reveal", headers=headers).json()["code"]

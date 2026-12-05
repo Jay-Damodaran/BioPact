@@ -26,13 +26,16 @@ PORT = int(os.getenv("PORT", "8000"))
 APP_DIR = ROOT / "app"  # HTML + JavaScript served by FastAPI
 DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() == "true"
 
-# --- Databases (SQLite) ---------------------------------------------------
-# One path per logical store. To use a single file, point them all at the same path.
+# --- Database (SQLite) ----------------------------------------------------
+# One database file for the whole app (Jay's decision, 2026-12-05). The logical stores
+# (goal_DB, bioprofiles_DB, pacts_DB, coupons_DB) are groups of tables inside it; each
+# module prefixes its table names. The per-store variables stay so tests can split them.
 DB_DIR = ROOT / "DB" / "data"
-GOAL_DB_PATH = Path(os.getenv("GOAL_DB_PATH", DB_DIR / "goal.db"))
-BIOPROFILES_DB_PATH = Path(os.getenv("BIOPROFILES_DB_PATH", DB_DIR / "bioprofiles.db"))
-PACTS_DB_PATH = Path(os.getenv("PACTS_DB_PATH", DB_DIR / "pacts.db"))
-COUPONS_DB_PATH = Path(os.getenv("COUPONS_DB_PATH", DB_DIR / "coupons.db"))
+DB_PATH = Path(os.getenv("DB_PATH", DB_DIR / "biopact.db"))
+GOAL_DB_PATH = Path(os.getenv("GOAL_DB_PATH", DB_PATH))
+BIOPROFILES_DB_PATH = Path(os.getenv("BIOPROFILES_DB_PATH", DB_PATH))
+PACTS_DB_PATH = Path(os.getenv("PACTS_DB_PATH", DB_PATH))
+COUPONS_DB_PATH = Path(os.getenv("COUPONS_DB_PATH", DB_PATH))
 
 # --- SensorBio --------------------------------------------------------------
 # The API accepts HTTP/2 only: create clients with httpx.Client(http2=True).

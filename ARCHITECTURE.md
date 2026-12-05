@@ -179,10 +179,16 @@ Each store has one writer, so two agents never write the same table.
 
 ## 5. Decisions still open
 
-1. **One SQLite file or several?** The diagrams name `goal_DB`, `bioprofiles_DB`, `pacts_DB` and `coupons_DB` as logical stores. They can be tables in one file, which makes joins (leaderboards need pacts + scores + users) much simpler.
+1. ~~One SQLite file or several?~~ **Decided (Jay, 2026-12-05): one file**, `DB/data/biopact.db` (`configs.DB_PATH`). `goal_DB`, `bioprofiles_DB`, `pacts_DB` and `coupons_DB` are groups of tables inside it; each module prefixes its table names.
 2. **Login:** our own users table, or "Sign in with SensorBio" (OAuth). OAuth needs a `client_id` and `client_secret` from SensorBio staff.
 3. **Scores as an input to settlement:** the scoring engine writes daily scores to a table that pact services reads. Pact services never calculates scores itself.
 4. **Tiers:** calculated by the scoring engine and stored in `bioprofiles_DB`. Matchmaking and membership only read them.
+
+## Decisions made (Jay, 2026-12-05)
+
+- **One database file** (see 1 above).
+- **Rewards go to first place.** The pact creator picks how first place is decided: improvement from each person's own baseline, or raw performance (`goal_compiler.rules.ranking_score` + `places`; ties share first).
+- **The pact creator picks the coupon:** a surprise from the catalogue (fits the goal, hidden until opened), or a specific offer chosen up front.
 
 ## Not on the whiteboard yet
 

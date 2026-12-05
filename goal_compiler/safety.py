@@ -49,6 +49,18 @@ LIMITS: Dict[str, Dict[Tuple[str, str], Tuple[float, float]]] = {
         ("at_most", "absolute"): (10, 90),
         ("at_most", "percent_of_baseline"): (60, 100),
     },
+    "deep_sleep_min": {
+        ("at_least", "absolute"): (30, 120),
+        ("at_least", "percent_of_baseline"): (95, 130),
+    },
+    "rem_sleep_min": {
+        ("at_least", "absolute"): (45, 150),
+        ("at_least", "percent_of_baseline"): (95, 130),
+    },
+    "sleep_efficiency_pct": {
+        ("at_least", "absolute"): (75, 95),
+        ("at_least", "percent_of_baseline"): (95, 110),
+    },
     "sleep_score": {
         ("at_least", "absolute"): (40, 95),
         ("at_least", "percent_of_baseline"): (95, 130),

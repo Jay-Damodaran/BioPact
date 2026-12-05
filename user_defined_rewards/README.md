@@ -7,13 +7,13 @@ Rules, from the research ("keep it trivial and opt-in"):
 - **Never money or bets.** Text mentioning cash, $, bets, Venmo and similar is rejected.
 - **Nothing harmful.** No drinking dares, fasting or skipped sleep.
 - **A reward** is something someone gives. It goes to:
-  - the **top finisher**, ranked by percent of *their own* goal, so it's fair;
+  - **first place**, decided the way the pact creator chose (improvement from baseline or raw performance; ties share it);
   - **everyone who beat their normal**; or
   - the **whole group if the team wins**.
 - **A forfeit** is a playful dare ("pick the playlist"). It applies only to members who **missed their normal and opted in** to that forfeit. There is no "last place" option.
 - At most 3 per pact. Only the person who added one can remove it.
 
-Tables live in `configs.COUPONS_DB_PATH`, next to the coupon tables. This module is their only writer.
+Tables (`pact_user_rewards`, `pact_user_reward_acceptances`) live in the one database file. This module is their only writer.
 
 ## For Reyan (pact_services, app)
 
@@ -22,7 +22,7 @@ Tables live in `configs.COUPONS_DB_PATH`, next to the coupon tables. This module
 from user_defined_rewards.service import MemberStanding, resolve
 
 outcomes = resolve(str(pact.id), [
-    MemberStanding(user_id=..., completion_pct=period.completion_pct,
+    MemberStanding(user_id=..., place=place[member],   # goal_compiler.rules.places(...)
                    beat_normal=..., team_won=...)
     for each member
 ])

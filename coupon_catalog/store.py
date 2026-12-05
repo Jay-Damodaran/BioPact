@@ -24,7 +24,6 @@ class Offer(SQLModel, table=True):
     title: str
     description: str
     category: str  # sleep | movement | recovery | stress | any
-    reward_types: str = "any"  # comma-separated reward types, or "any"
     discount_text: str  # e.g. "15% off"
     code_prefix: str  # demo codes look like PREFIX-XXXX-XXXX
     quantity_left: Optional[int] = None  # None = unlimited
@@ -41,11 +40,11 @@ class IssuedCoupon(SQLModel, table=True):
     offer_id: int = Field(foreign_key="coupon_offers.id", index=True)
     user_id: str = Field(index=True)
     pact_id: str = Field(index=True)
-    reward_type: str  # promotion | beat_normal | completion | comeback
-    reason: str  # why it was given, kept for fair_play checks
+    reward_type: str  # surprise | chosen (the pact creator's choice)
+    reason: str  # why it was given ("first place"), kept for fair_play checks
     code: str
     issued_at: datetime = Field(default_factory=now)
-    revealed_at: Optional[datetime] = None  # surprise: hidden until the member opens it
+    revealed_at: Optional[datetime] = None  # surprise: hidden until opened; chosen: set at issue
     redeemed_at: Optional[datetime] = None
 
 

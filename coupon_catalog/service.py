@@ -2,15 +2,16 @@
 
 Public functions:
     seed_offers()                       load the demo offers once (call at app startup)
-    list_offers(category=None)          public catalogue, no codes
-    issue_reward(MemberResult)          called by pact_services.settlement for each member
-    wallet(user_id)                     a member's coupons; unrevealed ones stay a surprise
+    list_offers(category=None)          public catalogue, no codes (the "choose a reward" list)
+    check_offer_choice(offer_id)        pact creation: is this offer usable as the pact's reward?
+    issue_rewards(PactOutcome)          pact_services.settlement: coupons for first place
+    wallet(user_id)                     a member's coupons; surprise ones stay hidden until opened
     reveal(coupon_id, user_id)          open a surprise reward
     redeem(coupon_id, user_id)          member pressed "Use coupon"
     sponsor_stats(sponsor)              totals only, small counts hidden
 
-Privacy: sponsors never see who earned a coupon, and nothing here touches health data.
-A coupon records only the reward type ("beat their own normal"), never the numbers.
+Privacy: sponsors never see who got a coupon, and nothing here touches health data.
+A coupon records only why it was given ("first place"), never any numbers.
 """
 import json
 import secrets
@@ -22,7 +23,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from coupon_catalog.reward_rules import REASONS, MemberResult, earned_reward
+from coupon_catalog.reward_rules import REASON, PactOutcome, eligible
 from coupon_catalog.store import IssuedCoupon, Offer, get_engine, now
 
 SEED_FILE = Path(__file__).resolve().parent / "seed_offers.json"
@@ -53,8 +54,9 @@ def seed_offers(path: Path = SEED_FILE) -> int:
     return added
 
 
-def _usable(offer: Offer, today: date) -> bool:
-    return (offer.active and (offer.quantity_left is None or offer.quantity_left > 0)
+def _usable(offer: Optional[Offer], today: Optional[date] = None) -> bool:
+    today = today or date.today()
+    return (offer is not None and offer.active and (offer.quantity_left is None or offer.quantity_left > 0)
             and (offer.expires_on is None or offer.expires_on >= today))
 
 
@@ -67,22 +69,27 @@ def public_offer(offer: Offer) -> Dict:
 
 
 def list_offers(category: Optional[str] = None) -> List[Dict]:
-    today = date.today()
     with Session(get_engine()) as s:
-        offers = [o for o in s.exec(select(Offer)).all() if _usable(o, today)]
+        offers = [o for o in s.exec(select(Offer)).all() if _usable(o)]
     if category:
         offers = [o for o in offers if o.category in (category, "any")]
     return [public_offer(o) for o in offers]
 
 
-def pick_offer(session: Session, category: str, reward_type: str) -> Optional[Offer]:
-    """An offer that fits the pact's goal: exact category before "any", then the least-given-out
-    offer so rewards are spread across sponsors."""
-    today = date.today()
-    offers = [o for o in session.exec(select(Offer)).all() if _usable(o, today)]
-    fits = [o for o in offers
-            if o.category in (category, "any")
-            and (o.reward_types == "any" or reward_type in o.reward_types.split(","))]
+def check_offer_choice(offer_id: int) -> Dict:
+    """For pact creation when the creator picks a reward: raises CouponError if the offer
+    can't be used (unknown, inactive, expired or sold out)."""
+    with Session(get_engine()) as s:
+        offer = s.get(Offer, offer_id)
+        if not _usable(offer):
+            raise CouponError("That reward isn't available any more. Pick another or keep it a surprise.")
+        return public_offer(offer)
+
+
+def pick_surprise(session: Session, category: str) -> Optional[Offer]:
+    """A surprise offer that fits the pact's goal: exact category before "any", then the
+    least-given-out offer so rewards are spread across sponsors."""
+    fits = [o for o in session.exec(select(Offer)).all() if _usable(o) and o.category in (category, "any")]
     if not fits:
         return None
     counts = dict(session.exec(
@@ -98,35 +105,45 @@ def _existing(session: Session, user_id: str, pact_id: str) -> Optional[IssuedCo
     ).first()
 
 
-def issue_reward(result: MemberResult) -> Optional[Dict]:
-    """Give a member their reward for a finished pact, if they earned one.
-    Safe to call twice: one coupon per member per pact. Returns the wallet entry or None."""
-    reward_type = earned_reward(result)
-    if reward_type is None:
+def _issue_one(s: Session, outcome: PactOutcome, user_id: str) -> Optional[Dict]:
+    already = _existing(s, user_id, outcome.pact_id)
+    if already is not None:
+        return _wallet_entry(already, s.get(Offer, already.offer_id))
+    chosen = s.get(Offer, outcome.offer_id) if outcome.reward_choice == "chosen" and outcome.offer_id else None
+    # a chosen offer that sold out or expired since the pact began falls back to a surprise
+    offer = chosen if _usable(chosen) else pick_surprise(s, outcome.category)
+    if offer is None:
         return None
+    known_in_advance = offer is chosen
+    coupon = IssuedCoupon(
+        offer_id=offer.id, user_id=user_id, pact_id=outcome.pact_id,
+        reward_type="chosen" if known_in_advance else "surprise", reason=REASON,
+        code=_code(offer.code_prefix), revealed_at=now() if known_in_advance else None,
+    )
+    if offer.quantity_left is not None:
+        offer.quantity_left -= 1
+        s.add(offer)
+    s.add(coupon)
+    try:
+        s.commit()
+    except IntegrityError:  # another request issued it first
+        s.rollback()
+        already = _existing(s, user_id, outcome.pact_id)
+        return _wallet_entry(already, s.get(Offer, already.offer_id)) if already else None
+    s.refresh(coupon)
+    return _wallet_entry(coupon, offer)
+
+
+def issue_rewards(outcome: PactOutcome) -> List[Dict]:
+    """Coupons for a finished pact's first place (ties share it). Safe to call twice: one
+    coupon per member per pact. Returns the new wallet entries (one per winner who got one)."""
+    issued = []
     with Session(get_engine()) as s:
-        already = _existing(s, result.user_id, result.pact_id)
-        if already is not None:
-            return _wallet_entry(already, s.get(Offer, already.offer_id))
-        offer = pick_offer(s, result.category, reward_type)
-        if offer is None:
-            return None
-        coupon = IssuedCoupon(
-            offer_id=offer.id, user_id=result.user_id, pact_id=result.pact_id, reward_type=reward_type,
-            reason=REASONS[reward_type], code=_code(offer.code_prefix),
-        )
-        if offer.quantity_left is not None:
-            offer.quantity_left -= 1
-            s.add(offer)
-        s.add(coupon)
-        try:
-            s.commit()
-        except IntegrityError:  # another request issued it first
-            s.rollback()
-            already = _existing(s, result.user_id, result.pact_id)
-            return _wallet_entry(already, s.get(Offer, already.offer_id)) if already else None
-        s.refresh(coupon)
-        return _wallet_entry(coupon, offer)
+        for user_id in eligible(outcome):
+            entry = _issue_one(s, outcome, user_id)
+            if entry is not None:
+                issued.append(dict(entry, user_id=user_id))
+    return issued
 
 
 def _wallet_entry(coupon: IssuedCoupon, offer: Optional[Offer]) -> Dict:
@@ -136,7 +153,7 @@ def _wallet_entry(coupon: IssuedCoupon, offer: Optional[Offer]) -> Dict:
         "revealed": coupon.revealed_at is not None, "redeemed": coupon.redeemed_at is not None,
     }
     if coupon.revealed_at is None:
-        entry["teaser"] = "You earned a surprise reward. Open it!"
+        entry["teaser"] = "You won a surprise reward. Open it!"
     elif offer is not None:
         entry.update(offer=public_offer(offer), code=coupon.code)
     return entry

@@ -25,7 +25,7 @@ def test_precheck_never_calls_ai(fake_agent):
 
 
 def test_seeded_goal_is_reused_without_ai(fake_agent):
-    assert service.seed_saved_rules() == 8
+    assert service.seed_saved_rules() == 9
     assert service.seed_saved_rules() == 0  # idempotent
     result = service.compile_goal("I want to go to bed at a consistent time!")
     assert result.source == "saved"

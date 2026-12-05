@@ -97,6 +97,8 @@ class DebriefFacts(BaseModel):
     rest_days: int
     outcome: Literal["completed", "close", "not_yet"]
     team_result: Literal["team_won", "team_missed", "solo"]
+    won: bool = False  # first place in a group pact (ties count). Lower places are never passed in.
+    group_size: int = 1
     metrics: List[MetricChange]  # only this person's own numbers, never other people's
 
 

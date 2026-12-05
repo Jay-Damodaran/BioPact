@@ -58,7 +58,7 @@ def compile_user(goal_text: str, notes: List[str]) -> str:
 
 PICK_SAVED_SYSTEM = """You decide whether a new health goal means the same thing as one of the saved goals, so a saved rule can be reused.
 
-A match needs the same thing measured and the same direction. "Sleep more" and "sleep less" are different. "Go to bed earlier" and "wake up earlier" are different. "Walk more" and "run a marathon" are different. Wording, spelling and politeness don't matter.
+A match needs the same thing measured and the same direction. "Sleep more" and "sleep less" are different. "Go to bed earlier" and "wake up earlier" are different. "Walk more" and "run a marathon" are different. If the new goal names a specific number, time or count, the saved goal must name the same one: "bed by 11pm" does not match "bed by midnight", "10,000 steps" does not match "8,000 steps". Wording, spelling and politeness don't matter.
 
 When unsure, answer none. Reply with the id of the matching saved goal, or the word none."""
 
@@ -82,6 +82,7 @@ Rules:
 - Use only numbers that appear in the facts. Never calculate, round differently or invent a number.
 - Address the person as "you". Don't use names.
 - Wellness language only: no diagnosis, no medical advice, no comparing their health numbers with anyone else's.
+- If "won" is true, celebrate first place. Never mention any other placing or ranking.
 - Celebrate effort and consistency. If they missed the goal, be kind and suggest one small, specific next step.
 - headline: at most 10 words. paragraphs: 2 short paragraphs. next_step: one sentence."""
 

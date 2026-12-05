@@ -4,9 +4,8 @@
     {
       "sponsor": "SensorBio",
       "title": "Band upgrade discount",
-      "description": "Demo offer: a discount on a SensorBio band for people who beat their normal.",
+      "description": "Demo offer: a discount on a SensorBio band for pact winners.",
       "category": "any",
-      "reward_types": "beat_normal,promotion",
       "discount_text": "15% off (demo)",
       "code_prefix": "SB"
     },
@@ -15,7 +14,6 @@
       "title": "Sleep mask and earplugs",
       "description": "Demo offer for sleep pacts.",
       "category": "sleep",
-      "reward_types": "any",
       "discount_text": "20% off (demo)",
       "code_prefix": "SLEEP"
     },
@@ -24,7 +22,6 @@
       "title": "Running socks",
       "description": "Demo offer for movement pacts.",
       "category": "movement",
-      "reward_types": "any",
       "discount_text": "Buy one, get one free (demo)",
       "code_prefix": "RUN"
     },
@@ -33,7 +30,6 @@
       "title": "Stretch class",
       "description": "Demo offer for recovery and stress pacts.",
       "category": "recovery",
-      "reward_types": "any",
       "discount_text": "One free class (demo)",
       "code_prefix": "REST"
     },
@@ -42,16 +38,14 @@
       "title": "Breathing workshop",
       "description": "Demo offer for stress pacts.",
       "category": "stress",
-      "reward_types": "any",
       "discount_text": "50% off (demo)",
       "code_prefix": "CALM"
     },
     {
       "sponsor": "Placeholder Smoothie Bar",
       "title": "Smoothie",
-      "description": "Demo comeback offer for any pact.",
+      "description": "Demo offer for any pact.",
       "category": "any",
-      "reward_types": "comeback,completion",
       "discount_text": "Free smoothie (demo)",
       "code_prefix": "SIP"
     }

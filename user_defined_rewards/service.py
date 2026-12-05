@@ -10,9 +10,9 @@ Public functions:
 Rules (from the research: keep stakes playful and opt-in, never money, no last-place shaming):
   - Never cash or anything that reads like a bet; nothing harmful (no drinking dares,
     no fasting, no "skip sleep").
-  - "reward" = something someone gives. It applies to the top finisher (by percent of
-    their own goal, so it's fair), everyone who beat their normal, or the whole group
-    if the team wins.
+  - "reward" = something someone gives. It applies to first place (decided the way the
+    pact creator chose: improvement from baseline or raw performance; ties share it),
+    everyone who beat their normal, or the whole group if the team wins.
   - "forfeit" = a playful dare ("pick the playlist"). It applies only to members who
     missed their normal AND opted in to that forfeit. There is no "last place" option.
   - At most 3 per pact.
@@ -49,7 +49,7 @@ class MemberStanding(BaseModel):
     """One member's end-of-pact standing. Built by pact_services.settlement."""
 
     user_id: str
-    completion_pct: float  # rules.PeriodResult.completion_pct (0..1): percent of their own goal
+    place: Optional[int]  # goal_compiler.rules.places(...)[user_id]: 1 = first (ties share it), None = no data
     beat_normal: bool
     team_won: bool
 
@@ -160,7 +160,6 @@ def resolve(pact_id: str, standings: List[MemberStanding]) -> List[RewardOutcome
     """Who gets (or does) what at the end of a pact."""
     if not standings:
         return []
-    top = max(m.completion_pct for m in standings)
     team_won = any(m.team_won for m in standings)
     outcomes = []
     with Session(get_engine()) as s:
@@ -168,7 +167,7 @@ def resolve(pact_id: str, standings: List[MemberStanding]) -> List[RewardOutcome
                          .order_by(PactReward.id)).all()
         for r in rewards:
             if r.applies_to == "top_finisher":
-                people = [m.user_id for m in standings if m.completion_pct == top and top > 0]
+                people = [m.user_id for m in standings if m.place == 1]
             elif r.applies_to == "everyone_who_beat_their_normal":
                 people = [m.user_id for m in standings if m.beat_normal]
             elif r.applies_to == "whole_group_if_team_wins":

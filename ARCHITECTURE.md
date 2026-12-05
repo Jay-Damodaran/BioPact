@@ -12,7 +12,7 @@ different folders at the same time.
 
 | Module | Job |
 |---|---|
-| `/app` | Web app first, Swift later. Calls the backend only, never a database |
+| `/app` | Web app in plain HTML + JavaScript first, Swift later. Calls the backend only, never a database |
 | `/login-consent` | Who you are, and what you agreed to share. Open question: our own users table or "Sign in with SensorBio" (OAuth) |
 | `/pact_services` | Joining pacts, inviting friends, solo pacts, matchmaking, end-of-pact settlement |
 | `/goal_compiler/agent` | Free-text goal → rule JSON (which metrics, which thresholds), using the Claude API |
@@ -30,7 +30,7 @@ Who calls whom. Solid arrow = function or API call. Dotted arrow = external serv
 
 ```mermaid
 flowchart TD
-    APP["/app<br/>web app, Swift later"]
+    APP["/app<br/>HTML + JavaScript, Swift later"]
 
     subgraph API["Backend (FastAPI)"]
         LC["/login-consent"]

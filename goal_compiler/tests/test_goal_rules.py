@@ -22,6 +22,13 @@ def test_percent_of_baseline():
     assert evaluate_day(rule, {"steps": 8700}, {"steps": 8000}).met is False
 
 
+def test_zero_baseline_uses_floor():
+    # someone who never works out: 110% of 0 must not make every day a success
+    rule = make_rule(metric="workout_minutes", target=110)
+    assert evaluate_day(rule, {"workout_minutes": 0}, {"workout_minutes": 0}).met is False
+    assert evaluate_day(rule, {"workout_minutes": 11}, {"workout_minutes": 0}).met is True
+
+
 def test_within_distance_of_baseline():
     rule = make_rule(metric="sleep_midpoint_min", comparator="within", kind="distance_from_baseline",
                      target=30, category="sleep", rest=False)

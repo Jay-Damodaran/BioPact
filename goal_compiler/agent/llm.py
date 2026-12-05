@@ -165,7 +165,8 @@ class ClaudeAgent:
 
     def research(self, goal_text: str) -> str:
         messages: List[Dict[str, Any]] = [{"role": "user", "content": f"Goal: {goal_text.strip()}"}]
-        tools = [{"type": "web_search_20260209", "name": "web_search", "max_uses": 3,
+        # Search results are long (about $0.10 per research call at 3 searches), so keep it to 2.
+        tools = [{"type": "web_search_20260209", "name": "web_search", "max_uses": 2,
                   "allowed_domains": prompts.RESEARCH_DOMAINS}]
         response = None
         for _ in range(3):  # a server-side search loop can pause; resume it at most twice

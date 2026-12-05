@@ -19,6 +19,22 @@ from goal_compiler.schema import Condition, Rule
 
 MAX_DAY_SCORE = 1.2  # a day can count for at most 120% of its target, so "more" stops paying
 
+# For percent_of_baseline targets, a person's normal is never taken as lower than this.
+# Without a floor, "110% of your usual workout minutes" is 0 for someone who never works
+# out, and every day would count as a success.
+BASELINE_FLOORS = {
+    "steps": 2000,
+    "workout_minutes": 10,
+    "sleep_duration_min": 300,
+    "sleep_latency_min": 5,
+    "awake_time_min": 5,
+    "sleep_score": 20,
+    "activity_score": 20,
+    "recovery_score": 20,
+    "resting_hr_bpm": 40,
+    "resting_hrv_ms": 10,
+}
+
 
 class ConditionResult(BaseModel):
     metric: str
@@ -63,7 +79,8 @@ def target_value(cond: Condition, baseline: Optional[float]) -> Optional[float]:
     if baseline is None:
         return None
     if cond.target_kind == "percent_of_baseline":
-        return baseline * cond.target / 100.0
+        floor = BASELINE_FLOORS.get(cond.metric, 1.0)
+        return max(baseline, floor) * cond.target / 100.0
     return baseline  # distance_from_baseline: compared as a distance from the baseline
 
 

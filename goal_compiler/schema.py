@@ -81,7 +81,7 @@ class MetricChange(BaseModel):
     unit: str
     your_normal: float  # the person's own baseline
     this_pact_average: float
-    change_percent: float  # (average - normal) / normal * 100, rounded to a whole number
+    change_percent: int  # (average - normal) / normal * 100, rounded to a whole number
 
 
 class DebriefFacts(BaseModel):

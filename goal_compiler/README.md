@@ -124,7 +124,7 @@ python -m goal_compiler.cli "stop scrolling in bed"                             
 ## Claude API use
 
 - **Models** (`configs.py`): `CLAUDE_MODEL` (default `claude-opus-5-5`) compiles rules and writes debriefs. `CLAUDE_FAST_MODEL` (default `claude-haiku-5-5`) only checks whether a new goal matches a saved one.
-- **Cost:** a new goal costs about 1–3 calls, a few cents. Saved goals and harmful goals cost nothing.
+- **Cost** (measured 2026-12-05 against the real API): a new goal costs about $0.02–0.03 (one Haiku check plus one compile). Research adds about $0.11–0.13, because search results are long, so it stays off unless the user asks for it. A debrief costs about $0.008. Saved goals and harmful goals cost nothing.
 - **Calls on `CLAUDE_MODEL`** use server-side fallbacks (`server-side-fallback-2026-07-01`, `fallbacks: "default"`): if the model declines, Anthropic's recommended fallback model answers instead.
 - **Privacy:** prompts carry only the goal text, the catalogue and computed numbers. Never names, emails or SensorBio IDs.
 

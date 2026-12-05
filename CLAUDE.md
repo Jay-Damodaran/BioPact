@@ -27,6 +27,10 @@ another person's folder or a shared file, stop and say so instead of editing it.
 
 ## Rules
 
+- Do not add any dependency (Python or JavaScript) without Jay's OK. Never add
+  telemetry, analytics or crash-reporting libraries, and never load scripts from a CDN.
+  See "Security and privacy" in `ROLES.md`.
+- Health data never goes into logs, URLs, error messages or notification text.
 - Read settings and secrets only through `configs.py`. Never call `os.environ` elsewhere.
 - Never commit `.env`, API keys, or database files. Never send keys to the browser.
 - Arrows point one way (see `ARCHITECTURE.md`): a module never calls back up into a

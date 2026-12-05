@@ -1,0 +1,135 @@
+{
+  "_note": "SAMPLE catalogue written by Bilal from the SensorBio OpenAPI spec, so the goal compiler can run before Jay's real catalogue exists. Jay owns the real one at DB/metric_catalogue.json (same format); goal_compiler loads that file first. Every metric is one number per person per day. Clock times: minutes after 12:00 noon for bedtime and sleep midpoint (22:30 = 630, 01:00 = 780), minutes after midnight for wake time (07:15 = 435).",
+  "metrics": [
+    {
+      "id": "sleep_duration_min",
+      "label": "Sleep duration",
+      "unit": "minutes",
+      "category": "sleep",
+      "direction": "higher_is_better",
+      "shareable": true,
+      "description": "Minutes asleep in the main sleep that ended on this date (deep + light + REM).",
+      "source": "GET /v1/sleep (deep_sleep_mins + light_sleep_mins + rem_sleep_mins of the main session)"
+    },
+    {
+      "id": "sleep_onset_min",
+      "label": "Bedtime (sleep onset)",
+      "unit": "minutes after 12:00 noon",
+      "category": "sleep",
+      "direction": "consistency",
+      "shareable": true,
+      "description": "When the person fell asleep, as minutes after noon of the previous day (22:30 = 630).",
+      "source": "GET /v1/sleep (sleep_onset of the main session, local time via tz_offset)"
+    },
+    {
+      "id": "wake_time_min",
+      "label": "Wake-up time",
+      "unit": "minutes after midnight",
+      "category": "sleep",
+      "direction": "consistency",
+      "shareable": true,
+      "description": "When the person woke up, as minutes after midnight (07:15 = 435).",
+      "source": "GET /v1/sleep (wakeup_time of the main session, local time via tz_offset)"
+    },
+    {
+      "id": "sleep_midpoint_min",
+      "label": "Sleep midpoint",
+      "unit": "minutes after 12:00 noon",
+      "category": "sleep",
+      "direction": "consistency",
+      "shareable": true,
+      "description": "Halfway point between falling asleep and waking up, as minutes after noon (03:00 = 900). The basis of sleep consistency.",
+      "source": "Derived from sleep_onset and wakeup_time in GET /v1/sleep"
+    },
+    {
+      "id": "sleep_latency_min",
+      "label": "Time to fall asleep",
+      "unit": "minutes",
+      "category": "sleep",
+      "direction": "lower_is_better",
+      "shareable": true,
+      "description": "Minutes it took to fall asleep.",
+      "source": "GET /v1/sleep (fall_asleep_mins)"
+    },
+    {
+      "id": "awake_time_min",
+      "label": "Time awake during the night",
+      "unit": "minutes",
+      "category": "sleep",
+      "direction": "lower_is_better",
+      "shareable": true,
+      "description": "Minutes awake after falling asleep.",
+      "source": "GET /v1/sleep (awake_time_mins)"
+    },
+    {
+      "id": "sleep_score",
+      "label": "Sleep score",
+      "unit": "score 0-100",
+      "category": "sleep",
+      "direction": "higher_is_better",
+      "shareable": true,
+      "description": "SensorBio's daily sleep score.",
+      "source": "GET /v1/scores (data.sleep)"
+    },
+    {
+      "id": "steps",
+      "label": "Steps",
+      "unit": "steps",
+      "category": "movement",
+      "direction": "higher_is_better",
+      "shareable": true,
+      "description": "Total steps on this date.",
+      "source": "GET /v1/step/details?granularity=day (sum of hours) or GET /v1/steps (sum of minutes)"
+    },
+    {
+      "id": "workout_minutes",
+      "label": "Workout minutes",
+      "unit": "minutes",
+      "category": "movement",
+      "direction": "higher_is_better",
+      "shareable": true,
+      "description": "Total minutes of recorded workouts on this date.",
+      "source": "GET /v1/activities (active time of sessions that started on this date)"
+    },
+    {
+      "id": "activity_score",
+      "label": "Activity score",
+      "unit": "score 0-100",
+      "category": "movement",
+      "direction": "higher_is_better",
+      "shareable": true,
+      "description": "SensorBio's daily activity score.",
+      "source": "GET /v1/scores (data.activity)"
+    },
+    {
+      "id": "recovery_score",
+      "label": "Recovery score",
+      "unit": "score 0-100",
+      "category": "recovery",
+      "direction": "higher_is_better",
+      "shareable": true,
+      "description": "SensorBio's daily recovery score.",
+      "source": "GET /v1/scores (data.recovery)"
+    },
+    {
+      "id": "resting_hr_bpm",
+      "label": "Resting heart rate",
+      "unit": "beats per minute",
+      "category": "recovery",
+      "direction": "lower_is_better",
+      "shareable": false,
+      "description": "Resting heart rate for the day. Private: never shown to other people.",
+      "source": "GET /v1/biometrics (resting_bpm, daily value)"
+    },
+    {
+      "id": "resting_hrv_ms",
+      "label": "Resting heart-rate variability",
+      "unit": "milliseconds",
+      "category": "stress",
+      "direction": "higher_is_better",
+      "shareable": false,
+      "description": "Resting HRV for the day, a sign of recovery from stress. Private: never shown to other people.",
+      "source": "GET /v1/biometrics (resting_hrv, daily value)"
+    }
+  ]
+}

@@ -145,7 +145,7 @@ flowchart LR
     SE -->|daily scores, rankings| SCORES[("scores table")]
 
     SCORES -->|results at pact end| SET["settlement<br/>(in /pact_services)"]
-    COUP[("coupons_DB")] -->|offers| SET
+    SET -->|issue_reward| COUP[("coupons_DB")]
     UDR["/user_defined_rewards"] -->|friend rewards| SET
     SET -->|reward grants, tier changes| PACTS
 
@@ -171,7 +171,8 @@ Each store has one writer, so two agents never write the same table.
 | `bioprofiles_DB` (baselines, tiers) | `/scoring_engine` | `/pact_services` (membership, matchmaking) |
 | scores table (daily scores, rankings) | `/scoring_engine` | `/pact_services` (settlement), `/app` |
 | `pacts_DB` (pacts, members, invites, match_queue, reward grants) | `/pact_services` (`store.py` only) | `/scoring_engine`, `/messaging`, `/app` |
-| `coupons_DB` (offers) | `/coupon_catalog` | `/pact_services` (settlement), `/app` |
+| `coupons_DB`: offers and issued coupons (`coupon_offers`, `coupon_issued`) | `/coupon_catalog` (settlement calls `issue_reward`) | `/app` (wallet), sponsors (totals only) |
+| `coupons_DB`: friend-defined rewards (`pact_user_rewards`, `pact_user_reward_acceptances`) | `/user_defined_rewards` | `/pact_services` (settlement calls `resolve`), `/app` |
 | consent records, users | `/login_consent` | `/pact_services` |
 | fair-play reports and flags | `/fair_play` | `/pact_services` |
 | cheers | nobody: held in memory until delivered once | — |

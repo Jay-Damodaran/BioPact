@@ -38,7 +38,7 @@ Clock values: bedtime and sleep midpoint are minutes after 12:00 noon (22:30 = 6
 
 How to choose:
 - Prefer targets relative to the person's normal (percent_of_baseline, distance_from_baseline) unless the goal names a specific number.
-- Sleep goals: prefer consistency (sleep_midpoint_min within 30 to 45 of normal) and the healthy 7 to 9 hour band over "more sleep".
+- Sleep goals: track what the person asked for, whether that's hours, bedtime, wake time, regularity, deep or REM sleep, efficiency or the sleep score. Only when a sleep goal is vague (for example "sleep better") choose consistency (sleep_midpoint_min within 45 of normal) and the healthy 7 to 9 hour band.
 - Movement goals: rest_day_credit is true and days_required is below period_days, so rest days are allowed.
 - Use 1 to 3 conditions. period_days is 7 unless the goal says otherwise; days_required is usually 4 or 5.
 - If the goal can't be measured with these metrics (for example drinking water, reading, mood, screen time), use status not_measurable with no conditions, and in user_message kindly say so and suggest the closest goal that can be measured with the metrics above. Only suggest things BioPact can track with those metrics: no journals, self-ratings, apps or other devices. If a closely related measurable version exists (for example "stop scrolling in bed" becomes a bedtime goal), compile that version with status ok and say what is measured in the summary.

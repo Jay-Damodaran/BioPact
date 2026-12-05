@@ -1,0 +1,22 @@
+# Python 3.11+. Install with: pip install -r requirements.txt
+
+# Web server and API
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sse-starlette>=2.1          # live updates (cheers, duel) over Server-Sent Events
+
+# Database
+sqlmodel>=0.0.22
+
+# Data and scoring
+pandas>=2.2
+numpy>=1.26
+scipy>=1.13                 # median_abs_deviation for robust baselines
+
+# External APIs
+httpx[http2]>=0.27          # SensorBio API is HTTP/2 only
+anthropic>=0.125            # Claude API
+python-dotenv>=1.0          # loads .env into configs.py
+
+# Tests
+pytest>=8.0

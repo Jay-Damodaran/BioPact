@@ -13,7 +13,7 @@ different folders at the same time.
 | Module | Job |
 |---|---|
 | `/app` | Web app in plain HTML + JavaScript first, Swift later. Calls the backend only, never a database |
-| `/login-consent` | Who you are, and what you agreed to share. Open question: our own users table or "Sign in with SensorBio" (OAuth) |
+| `/login_consent` | Who you are, and what you agreed to share. Open question: our own users table or "Sign in with SensorBio" (OAuth) |
 | `/pact_services` | Joining pacts, inviting friends, solo pacts, matchmaking, end-of-pact settlement |
 | `/goal_compiler/agent` | Free-text goal → rule JSON (which metrics, which thresholds), using the Claude API |
 | `/scoring_engine` | Baselines, daily scores, tiers, rankings |
@@ -33,7 +33,7 @@ flowchart TD
     APP["/app<br/>HTML + JavaScript, Swift later"]
 
     subgraph API["Backend (FastAPI)"]
-        LC["/login-consent"]
+        LC["/login_consent"]
         PS["/pact_services"]
         GC["/goal_compiler/agent"]
         MSG["/messaging"]
@@ -102,7 +102,7 @@ flowchart TD
     LIFE --> ST
     SET --> ST
 
-    MEM -.->|consent check| LC["/login-consent"]
+    MEM -.->|consent check| LC["/login_consent"]
     MEM -.->|baseline, tier| BIO[("bioprofiles_DB")]
     CR -.->|approved rule| GC["/goal_compiler"]
     SET -.->|daily scores| SE["/scoring_engine"]
@@ -134,7 +134,7 @@ flowchart LR
 
     GOAL -->|approved rule| PS["/pact_services"]
     USER -->|join / invite / find a match| PS
-    LC["/login-consent"] -->|consent records| PS
+    LC["/login_consent"] -->|consent records| PS
     BIO -->|baseline, tier| PS
     PS -->|pacts, members, invites,<br/>match_queue| PACTS[("pacts_DB")]
 
@@ -172,7 +172,7 @@ Each store has one writer, so two agents never write the same table.
 | scores table (daily scores, rankings) | `/scoring_engine` | `/pact_services` (settlement), `/app` |
 | `pacts_DB` (pacts, members, invites, match_queue, reward grants) | `/pact_services` (`store.py` only) | `/scoring_engine`, `/messaging`, `/app` |
 | `coupons_DB` (offers) | `/coupon_catalog` | `/pact_services` (settlement), `/app` |
-| consent records, users | `/login-consent` | `/pact_services` |
+| consent records, users | `/login_consent` | `/pact_services` |
 | fair-play reports and flags | `/fair_play` | `/pact_services` |
 | cheers | nobody: held in memory until delivered once | — |
 

@@ -1,18 +1,17 @@
 """'Sync now' endpoints. Mount in the FastAPI app with app.include_router(router).
 
-POST /api/sync starts a sync in the background (one at a time).
+POST /api/sync starts a refresh in the background: sync, then scoring and tiers
+(data_sync.refresh). One at a time; the background timer shares the same lock.
 GET  /api/sync returns whether one is running and the last result (counts only).
 """
 import logging
 import threading
 from dataclasses import asdict
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter
 
-from data_sync.client import SensorBioClient
-from data_sync.sync import SyncReport, sync_all
-from DB.engine import get_engine, init_db
+from data_sync.refresh import refresh
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/sync", tags=["sync"])
@@ -22,20 +21,19 @@ _state: dict[str, Any] = {"running": False, "last_report": None, "last_error": N
 
 
 def _run() -> None:
-    report: Optional[SyncReport] = None
-    error: Optional[str] = None
+    report, error = None, None
     try:
-        engine = get_engine()
-        init_db(engine)
-        with SensorBioClient.from_configs() as client:
-            report = sync_all(engine, client)
+        result = refresh()
+        if result is None:
+            error = "A refresh was already running."
+        else:
+            report = asdict(result)
     except Exception as exc:  # never let a background thread die silently
         # Type only: some exception messages can carry data values.
         log.error("Sync failed: %s", type(exc).__name__)
         error = "Sync failed. See server logs."
     with _lock:
-        _state.update(running=False, last_report=asdict(report) if report else None,
-                      last_error=error)
+        _state.update(running=False, last_report=report, last_error=error)
 
 
 @router.post("", status_code=202)

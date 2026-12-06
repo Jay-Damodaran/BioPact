@@ -4,9 +4,8 @@ from fastapi.testclient import TestClient
 import configs
 from sqlmodel import select
 
-from DB.users_DB.models import Consent, User
+from DB.users_DB.models import Consent, Credential, User
 from login_consent import passwords, service
-from login_consent.models import Credential
 from login_consent.db import session_scope
 from pact_services.tests.helpers import add_user
 

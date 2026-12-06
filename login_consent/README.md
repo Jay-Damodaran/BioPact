@@ -12,8 +12,7 @@
   run at startup). Real participants get no account this way. The login screen lists them.
 - Sessions: random token in an HttpOnly cookie, kept in memory (a restart logs everyone out).
 
-Writes `User`, `Consent` and `Credential` (email + password hash; the table lives in
-`login_consent/models.py`, so login needed no change to `DB/`). `service.has_consented(session, user_id)` is checked before
+Writes `User`, `Consent` and `Credential` (email + password hash), all in `DB/users_DB/models.py`. `service.has_consented(session, user_id)` is checked before
 anyone joins a pact or the match queue. Bump `service.TERMS_VERSION` when `TERMS` changes,
 and everyone is asked again.
 

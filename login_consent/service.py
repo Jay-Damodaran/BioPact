@@ -14,8 +14,7 @@ from typing import Optional
 
 from sqlmodel import Session, select
 
-from DB.users_DB.models import Consent, User
-from login_consent.models import Credential
+from DB.users_DB.models import Consent, Credential, User
 from login_consent.passwords import DUMMY_HASH, hash_password, verify_password
 
 # Bump this when TERMS changes: everyone is asked to accept again before joining a pact.

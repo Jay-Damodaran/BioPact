@@ -15,7 +15,6 @@ from sqlmodel import Session
 import configs
 from DB.engine import get_engine as _make_engine
 from DB.engine import init_db
-from login_consent import models as _login_models  # noqa: F401  (registers Credential)
 
 _engine: Engine | None = None
 

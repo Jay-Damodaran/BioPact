@@ -50,3 +50,12 @@ def upsert_metrics(session: Session, user_id: int, day: date, metrics: dict[str,
     )
     session.exec(stmt)
     return len(rows)
+
+
+def delete_simulated(session: Session) -> int:
+    """Delete every simulated (demo seed) row. Real SensorBio rows are untouched."""
+    rows = session.exec(select(DailyMetric).where(DailyMetric.source == "simulated")).all()
+    for row in rows:
+        session.delete(row)
+    session.flush()
+    return len(rows)

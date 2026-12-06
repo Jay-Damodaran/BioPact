@@ -9,6 +9,8 @@ org key, HTTP/2 only, requests paced 0.4 s apart. No webhooks, so it runs on dem
 python -m data_sync                      # new days, plus the last 2 again
 python -m data_sync --days 21            # how far back for users seen for the first time
 python -m data_sync --refetch-days 14    # backfill: fetch the last 14 days again for everyone
+python -m data_sync.seed                 # demo: 42 days of simulated history for 6 demo people
+python -m data_sync.seed --clear         # delete every simulated row (real data untouched)
 ```
 
 In the FastAPI app: `app.include_router(data_sync.routes.router)` gives

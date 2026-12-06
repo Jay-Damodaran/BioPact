@@ -54,8 +54,46 @@ conflicts with the notes, this file wins. Add a line when you decide something.
   risk rises with sudden spikes). Needs ~4 weeks of history; the demo uses simulated history.
 - **Rest days are excused, not rewarded:** a low-recovery rest day is left out of the target
   ("doesn't count against you") rather than counting as a success, so resting can't win
-  a 1st-place reward. Limit: 2 excused days per week.
+  a 1st-place reward. Limit: 2 excused days per calendar week.
+  - "Low recovery" = SensorBio recovery score ≤ 33/100 (22% of real days in our data) and
+    the day's goal was missed.
+  - **On by default only for exercise goals** (workouts, active minutes, active and workout
+    calories), the same list as the load cap. Off for sleep and steps: SensorBio's
+    recovery score is built largely from last night's sleep, so a short night would
+    excuse itself. A rule can switch it on explicitly.
 - Not decided / not building unless asked: the medication toggle from the research notes.
+
+## Scoring details (Jay, Dec 5)
+
+- **Goal types** the engine handles: more is better (`at_least`), less is better
+  (`at_most`), and consistency (`consistent`). Each goal has a daily target and optionally
+  "N days a week" (e.g. gym 4×/week: a day qualifies or not).
+- **Sleep goals can be about duration or regularity.** Duration ("at least 7.5 h every
+  night") uses time actually asleep (light + deep + REM); time in bed is a separate metric.
+  Each night belongs to the morning it ends on.
+- **Sleep regularity** is measured against the person's own usual bedtime (median of the
+  nights before the pact), not a fixed clock time, so a regular night owl isn't penalised.
+  Each night scores by how far off usual it was against the rule's allowance (60 min off
+  with a 30 min allowance = 50%). "Asleep by 11 pm" is a different goal (less-is-better on bedtime).
+- **Completion:** each day earns its share of the target (6 h of 7.5 h = 80%), or 1/0 for
+  "N days a week" goals. Total = points ÷ days required, max 100%.
+- **Improvement:** each day is scored by how far above the person's normal they were, in
+  units of their usual day-to-day variation, capped at +2. Baselines use the median and
+  median absolute deviation so one unusual day barely moves them; at least 3 days needed.
+- **Missing days** (band not worn) score 0 in completion and raw, and **−1 in improvement**
+  (one step below normal), so taking the band off on bad days doesn't pay.
+- **Score caps** come in three forms: the rule's optional `cap` on raw values, the +2 limit
+  in improvement, and the 100% ceiling in completion.
+- **Ties** share a rank; members with no data rank last.
+
+## SensorBio data (Jay, Dec 5)
+
+- A day counts as **worn** only if it has steps, sleep or SensorBio scores. Calories alone
+  don't count: SensorBio estimates resting calories even for people who never wore the band.
+- A zero where zero is impossible (scores, sleep, a whole day of steps) means "no data" and
+  isn't stored. `workouts` is stored (including 0) only on worn days.
+- Real data available: 21 of 50 org users, Nov 22 – Dec 5. Too short for the load cap and
+  tiers, so the demo adds simulated history (marked `source="simulated"`).
 
 ## Open
 

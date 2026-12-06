@@ -8,7 +8,6 @@ struct BioPactApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
-                .preferredColorScheme(.light)
                 .tint(Palette.red)
         }
     }
@@ -34,8 +33,12 @@ struct RootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             FloatingTabBar(selection: $tab)
+                .environment(\.colorScheme, .light)
                 .padding(.bottom, 4)
         }
+        // The Pact tab has a dark header: a dark scheme there gives a white status bar.
+        // Every screen sets its own colours, so nothing else changes.
+        .preferredColorScheme(tab == .pact ? .dark : .light)
         .sheet(isPresented: $composing) { ComposeGoalSheet() }
         .task { await model.refresh() }
     }

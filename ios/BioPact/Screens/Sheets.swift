@@ -15,6 +15,7 @@ struct ComposeGoalSheet: View {
                 BrandMark(label: "New goal")
                 DisplayTitle("What's your goal?", size: 40)
                 TextField("For example: go to bed at the same time every night", text: $text, axis: .vertical)
+                    .textFieldStyle(.plain)
                     .sentenceKeyboard()
                     .font(.system(size: 20))
                     .lineLimit(2...5)
@@ -51,7 +52,9 @@ struct ComposeGoalSheet: View {
             .padding(Metrics.side)
             .padding(.top, 10)
         }
+        .background(Color.white)
         .presentationDetents([.large])
+        .preferredColorScheme(.light)
     }
 
     private func resultCard(_ goal: CompiledGoal) -> some View {
@@ -81,7 +84,7 @@ struct ComposeGoalSheet: View {
             }
             if goal.isDemo {
                 Text("Demo answer. Turn on live data in Account → Server to use the real goal assistant.")
-                    .font(.system(size: 14)).foregroundStyle(Palette.tertiary)
+                    .font(.system(size: 14)).foregroundStyle(Palette.secondary)
             }
         }
         .foregroundStyle(Palette.ink)
@@ -170,6 +173,8 @@ struct StartPactSheet: View {
             .padding(Metrics.side)
             .padding(.top, 10)
         }
+        .background(Color.white)
         .presentationDetents([.large])
+        .preferredColorScheme(.light)
     }
 }

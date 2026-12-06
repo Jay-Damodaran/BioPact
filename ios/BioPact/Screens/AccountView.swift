@@ -125,7 +125,6 @@ struct PactHistoryView: View {
 
 struct SavedGoalsView: View {
     @Environment(AppModel.self) private var model
-    private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
 
     var body: some View {
         ScrollView {
@@ -137,7 +136,7 @@ struct SavedGoalsView: View {
                         .font(.system(size: 18)).foregroundStyle(Palette.secondary)
                         .padding(.horizontal, Metrics.side)
                 }
-                LazyVGrid(columns: columns, spacing: 22) {
+                LazyVGrid(columns: Layout.goalGrid, spacing: 22) {
                     ForEach(saved) { goal in
                         NavigationLink(value: goal) { GoalTile(goal: goal) }.buttonStyle(.plain)
                     }
@@ -213,7 +212,11 @@ struct ServerSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 DisplayTitle("Server", size: 38)
-                Toggle(isOn: Binding(get: { model.useLiveData }, set: { model.setLiveData($0) })) {
+                Toggle(isOn: Binding(get: { model.useLiveData }, set: { on in
+                    model.setServerURL(address)
+                    model.setLiveData(on)
+                    if on { Task { await model.refresh() } }
+                })) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Use live data").font(.system(size: 19, weight: .semibold))
                         Text("Off: the app shows demo data and needs no server.")
@@ -225,6 +228,7 @@ struct ServerSettingsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Server address").font(.system(size: 17, weight: .semibold))
                     TextField("http://localhost:8000", text: $address)
+                        .textFieldStyle(.plain)
                         .urlKeyboard()
                         .font(.system(size: 18))
                         .padding(14)
@@ -256,6 +260,7 @@ struct ServerSettingsView: View {
         }
         .background(Color.white)
         .onAppear { address = model.serverURL }
+        .onDisappear { model.setServerURL(address) }
         .inlineTitle("Server")
     }
 }

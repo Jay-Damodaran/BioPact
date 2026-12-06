@@ -147,6 +147,18 @@ struct CompiledGoal: Identifiable {
     var trackable: Bool { status == "ok" || status == "unsafe_softened" }
 }
 
+extension Array where Element == Goal {
+    /// Round-robin across categories (sleep, movement, recovery, stress, sleep, ...).
+    var mixedCategories: [Goal] {
+        var queues = GoalCategory.allCases.map { category in self.filter { $0.category == category } }
+        var out: [Goal] = []
+        while queues.contains(where: { !$0.isEmpty }) {
+            for i in queues.indices where !queues[i].isEmpty { out.append(queues[i].removeFirst()) }
+        }
+        return out
+    }
+}
+
 enum SampleData {
     static let goals: [Goal] = [
         Goal(id: 1, title: "Consistent sleep schedule", summary: "Your sleep midpoint lands within 45 minutes of your normal.", category: .sleep, symbol: "bed.double"),

@@ -15,6 +15,7 @@ final class AppModel {
     var goals: [Goal] = SampleData.goals
     var coupons: [Coupon] = SampleData.coupons
     var savedGoalIDs: Set<Int> = [1, 5]
+    var selectedPactID: Int?  // the pact the Pact tab shows; nil = the first one
     var notice: String?
     var isLoading = false
 
@@ -70,6 +71,8 @@ final class AppModel {
             let wallet: [WalletEntryDTO] = try await api.get("/coupons/wallet")
             coupons = wallet.map(Coupon.init)
             notice = nil
+        } catch APIClient.APIError.status(401, _) {
+            notice = "Sign in as a demo person (Account → Server) to load live data."
         } catch {
             notice = "Showing demo data: \(error.localizedDescription)"
         }

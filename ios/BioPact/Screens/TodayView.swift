@@ -6,8 +6,6 @@ struct TodayView: View {
     @Binding var tab: AppTab
     @Binding var composing: Bool
 
-    private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
-
     var body: some View {
         NavigationStack {
             ZStack(alignment: .top) {
@@ -39,8 +37,9 @@ struct TodayView: View {
 
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: [Color(hex: 0x3B3F4A), Color(hex: 0x15161A)], startPoint: .top, endPoint: .bottom)
-            ContourLines(color: Color.white.opacity(0.08), count: 40)
+            LinearGradient(colors: [Color(hex: 0xC9CBD2), Color(hex: 0x6E717C), Color(hex: 0x1C1D22)],
+                           startPoint: .top, endPoint: .bottom)
+            ContourLines(color: Color.white.opacity(0.10), count: 40)
             VStack(alignment: .leading, spacing: 18) {
                 DisplayTitle("Beat your normal.", size: 48, color: .white)
                 Text("Make a pact with friends. Your wristband keeps score, fairly.")
@@ -68,7 +67,10 @@ struct TodayView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 14) {
                         ForEach(model.pacts) { pact in
-                            Button { tab = .pact } label: { PactSummaryCard(pact: pact) }
+                            Button {
+                                model.selectedPactID = pact.id
+                                tab = .pact
+                            } label: { PactSummaryCard(pact: pact) }
                                 .buttonStyle(.plain)
                         }
                     }
@@ -86,8 +88,8 @@ struct TodayView: View {
     private var trending: some View {
         VStack(alignment: .leading, spacing: 22) {
             DisplayTitle("Trending goals", size: 40).padding(.horizontal, Metrics.side)
-            LazyVGrid(columns: columns, spacing: 22) {
-                ForEach(model.goals.prefix(6)) { goal in
+            LazyVGrid(columns: Layout.goalGrid, spacing: 22) {
+                ForEach(model.goals.mixedCategories.prefix(6)) { goal in
                     NavigationLink(value: goal) { GoalTile(goal: goal) }.buttonStyle(.plain)
                 }
             }
@@ -134,15 +136,16 @@ struct GoalTile: View {
     let goal: Goal
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             GoalArt(category: goal.category, symbol: goal.symbol)
                 .aspectRatio(0.84, contentMode: .fit)
             Text(goal.title)
                 .font(.system(size: 19))
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .lineLimit(2, reservesSpace: true)
                 .padding(.horizontal, 6)
         }
+        .accessibilityElement(children: .combine)
     }
 }

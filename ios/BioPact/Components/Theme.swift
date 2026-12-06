@@ -35,6 +35,12 @@ enum Palette {
     static let nightStroke = Color(hex: 0x3A3A3A)
 }
 
+enum Layout {
+    /// Two-column goal grid; rows align to the top so a two-line name never shifts its neighbour.
+    static let goalGrid = [GridItem(.flexible(), spacing: 8, alignment: .top),
+                           GridItem(.flexible(), spacing: 8, alignment: .top)]
+}
+
 enum Metrics {
     static let side: CGFloat = 20          // page margin
     static let tabBarClearance: CGFloat = 120  // space so content scrolls above the tab bar

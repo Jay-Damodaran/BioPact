@@ -5,10 +5,11 @@ import SwiftUI
 struct BrandMark: View {
     var label: String = "BioPact"
     var color: Color = Palette.red
+    var symbol: String = "waveform.circle.fill"
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "waveform.circle.fill")
+            Image(systemName: symbol)
             Text(label)
         }
         .font(.system(size: 18, weight: .semibold))
@@ -76,6 +77,8 @@ struct PillButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 17, weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .padding(.horizontal, 26)
                 .padding(.vertical, 17)
                 .frame(maxWidth: fullWidth ? .infinity : nil)
@@ -299,6 +302,7 @@ struct GoalArt: View {
                 .foregroundStyle(Color.white.opacity(0.92))
         }
         .clipped()
+        .accessibilityHidden(true)
     }
 }
 
@@ -312,10 +316,13 @@ struct QRCodeView: View {
                 .interpolation(.none)
                 .resizable()
                 .scaledToFit()
+                .accessibilityLabel("QR code")
         } else {
             Image(systemName: "qrcode").resizable().scaledToFit()
         }
     }
+
+    private static let context = CIContext()
 
     static func makeImage(_ text: String) -> CGImage? {
         let filter = CIFilter.qrCodeGenerator()
@@ -324,7 +331,7 @@ struct QRCodeView: View {
         guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)) else {
             return nil
         }
-        return CIContext().createCGImage(output, from: output.extent)
+        return context.createCGImage(output, from: output.extent)
     }
 }
 

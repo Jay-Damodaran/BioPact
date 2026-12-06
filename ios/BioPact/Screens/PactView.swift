@@ -5,11 +5,10 @@ import SwiftUI
 struct PactView: View {
     @Environment(AppModel.self) private var model
     @Binding var composing: Bool
-    @State private var selectedID: Int?
     @State private var cheering = false
 
     private var pact: Pact? {
-        model.pacts.first { $0.id == selectedID } ?? model.pacts.first
+        model.pacts.first { $0.id == model.selectedPactID } ?? model.pacts.first
     }
 
     var body: some View {
@@ -44,7 +43,7 @@ struct PactView: View {
         VStack(alignment: .leading, spacing: 22) {
             Menu {
                 ForEach(model.pacts) { other in
-                    Button(other.title) { selectedID = other.id }
+                    Button(other.title) { model.selectedPactID = other.id }
                 }
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
@@ -191,6 +190,8 @@ struct LeaderboardRow: View {
         .padding(16)
         .card(radius: 16, fill: member.isMe ? Palette.blush.opacity(0.55) : Color.white,
               stroke: Palette.hairline, shadow: false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(member.place.map { "Place \($0)" } ?? "Not placed"), \(member.name), \(Int((member.progress * 100).rounded())) percent of the goal")
     }
 }
 
@@ -206,6 +207,10 @@ struct CheersSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             DisplayTitle("Send a cheer", size: 36)
+            if others.isEmpty {
+                Text("No one else is in this pact yet. Invite a friend with your Pact Pass.")
+                    .font(.system(size: 18)).foregroundStyle(Palette.secondary)
+            }
             ScrollView(.horizontal) {
                 HStack(spacing: 10) {
                     ForEach(others) { member in
@@ -248,6 +253,10 @@ struct CheersSheet: View {
         .foregroundStyle(Palette.ink)
         .padding(Metrics.side)
         .padding(.top, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.white)
+        .onAppear { if recipient == nil { recipient = others.first?.id } }
         .presentationDetents([.medium, .large])
+        .preferredColorScheme(.light)
     }
 }

@@ -129,11 +129,12 @@ struct RewardsView: View {
             ZStack(alignment: .bottomLeading) {
                 LinearGradient(colors: [Color(hex: 0x2C2C30), Color.black], startPoint: .top, endPoint: .bottom)
                 ContourLines(color: Color.white.opacity(0.07))
-                Image(systemName: "applewatch.side.right")
-                    .font(.system(size: 120, weight: .ultraLight))
-                    .foregroundStyle(Color.white.opacity(0.18))
+                Image(systemName: "waveform.path.ecg")
+                    .font(.system(size: 150, weight: .ultraLight))
+                    .foregroundStyle(Color.white.opacity(0.16))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .padding(28)
+                    .padding(.top, 34)
+                    .padding(.trailing, 20)
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("SensorBio").font(.system(size: 32, weight: .bold))

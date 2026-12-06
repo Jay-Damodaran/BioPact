@@ -6,10 +6,8 @@ struct GoalsView: View {
     @Binding var composing: Bool
     @State private var filter: GoalCategory?
 
-    private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
-
     private var shown: [Goal] {
-        guard let filter else { return model.goals }
+        guard let filter else { return model.goals.mixedCategories }
         return model.goals.filter { $0.category == filter }
     }
 
@@ -22,7 +20,7 @@ struct GoalsView: View {
                         .padding(.horizontal, Metrics.side)
                     DisplayTitle("New and trending goals").padding(.horizontal, Metrics.side)
                     chips
-                    LazyVGrid(columns: columns, spacing: 26) {
+                    LazyVGrid(columns: Layout.goalGrid, spacing: 26) {
                         ForEach(shown) { goal in
                             NavigationLink(value: goal) { GoalTile(goal: goal) }.buttonStyle(.plain)
                         }
@@ -74,23 +72,45 @@ struct GoalsView: View {
 /// One goal: artwork, what counts as a good day, a quick look at past days, start a pact.
 struct GoalDetailView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     let goal: Goal
     @State private var showPreview = false
     @State private var starting = false
 
     var body: some View {
+        ZStack(alignment: .topLeading) {
+            content
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .foregroundStyle(Palette.ink)
+                    .background(Circle().fill(Color.white))
+                    .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back")
+            .padding(.leading, Metrics.side)
+            .padding(.top, 6)
+        }
+        .hiddenNavigationBar()
+        .sheet(isPresented: $starting) { StartPactSheet(goal: goal) }
+    }
+
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 GoalArt(category: goal.category, symbol: goal.symbol, symbolSize: 90)
                     .frame(height: 380)
                 VStack(alignment: .leading, spacing: 18) {
-                    BrandMark(label: goal.category.label)
+                    BrandMark(label: goal.category.label, symbol: goal.category.symbol)
                     DisplayTitle(goal.title, size: 42)
                     Text(goal.summary).font(.system(size: 20)).foregroundStyle(Palette.secondary)
                     Text("Goal: \(goal.schedule)").font(.system(size: 17, weight: .medium))
-                    HStack(spacing: 12) {
-                        PillButton(title: "Start a pact") { starting = true }
-                        PillButton(title: showPreview ? "Hide past days" : "Test on my past data", style: .outline) {
+                    VStack(spacing: 12) {
+                        PillButton(title: "Start a pact", fullWidth: true) { starting = true }
+                        PillButton(title: showPreview ? "Hide past days" : "Test on my past data",
+                                   style: .outline, fullWidth: true) {
                             withAnimation(.snappy) { showPreview.toggle() }
                         }
                     }
@@ -112,9 +132,9 @@ struct GoalDetailView: View {
             }
             .padding(.bottom, Metrics.tabBarClearance)
         }
+        .scrollIndicators(.hidden)
         .ignoresSafeArea(edges: .top)
         .background(Color.white)
-        .sheet(isPresented: $starting) { StartPactSheet(goal: goal) }
     }
 }
 

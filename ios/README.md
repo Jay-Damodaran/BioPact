@@ -48,13 +48,14 @@ New Swift files dropped into `ios/BioPact/` are picked up automatically (no proj
    .venv/bin/python -m data_sync.seed && .venv/bin/python -m demo.seed_pacts   # once
    .venv/bin/python -m uvicorn main:app --host 0.0.0.0
    ```
-2. In the app: Account → Server → turn on **Use live data** and set the address:
+2. In the app: **Account** tab → **Log in**. If the server isn't at the default address, tap
+   **Server: …** under the login form (or Account → Developer → Server and data) and set it:
    - **Simulator:** `http://127.0.0.1:8000`
    - **Real iPhone:** `http://<Mac's name>.local:8000` (name from `scutil --get LocalHostName`)
      or `http://<Mac's address>:8000` (address from `ipconfig getifaddr en0`). Same Wi-Fi
      as the Mac; tap Allow if the phone asks about the local network.
-3. Tap **Show demo people** and pick someone (Maya has a won pact), or log in with an email
-   and password from `demo.claim_account`.
+3. Log in with an email and password (e.g. from `demo.claim_account`), or tap a demo person
+   (Maya has a won pact). Logging in turns live data on; Developer → Use live data turns it off.
 
 If the server can't be reached, the app shows a notice and keeps the demo data.
 "Connection refused" on a real iPhone means the address points at the phone itself
@@ -73,7 +74,7 @@ Needs:
 - **`SENSORBIO_SDK_KEY=sbsk_...` in the server's `.env`** (platform.sensorbio.com → Developer
   Tools → SDK key). The server swaps it for a single-use token at `POST /sdk/token`
   (`sensorbio_sdk/`); the key never reaches the phone.
-- Live data on and a BioPact login in the app (Account → Server).
+- A BioPact login in the app (Account tab → Log in).
 - A wristband that isn't someone else's: pairing links the band to the SensorBio account the
   SDK creates for this BioPact person.
 

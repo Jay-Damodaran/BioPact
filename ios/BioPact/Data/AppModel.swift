@@ -11,6 +11,10 @@ final class AppModel {
     private(set) var serverURL: String
 
     var displayName = "there"
+    var loggedIn = false  // the server answered /auth/me for this session
+
+    /// "Maya (demo)" → "Maya", for greetings.
+    var firstName: String { displayName.split(separator: " ").first.map(String.init) ?? displayName }
     var pacts: [Pact] = SampleData.pacts
     var goals: [Goal] = SampleData.goals
     var coupons: [Coupon] = SampleData.coupons
@@ -43,6 +47,7 @@ final class AppModel {
     }
 
     func loadDemoData() {
+        loggedIn = false
         displayName = "there"
         pacts = SampleData.pacts
         goals = SampleData.goals
@@ -59,6 +64,7 @@ final class AppModel {
         do {
             let me: MeDTO = try await api.get("/auth/me")
             displayName = me.displayName
+            loggedIn = true
             let livePacts: [PactDTO] = try await api.get("/pacts/mine")
             pacts = livePacts.map(Pact.init)
             let saved: [CompileResultDTO] = try await api.get("/goals?approved_only=true")
@@ -72,35 +78,40 @@ final class AppModel {
             coupons = wallet.map(Coupon.init)
             notice = nil
         } catch APIClient.APIError.status(401, _) {
-            notice = "Log in (Account → Server) to load live data."
+            loggedIn = false
+            notice = "Log in on the Account tab to see your pacts."
         } catch {
             notice = "Showing demo data: \(error.localizedDescription)"
         }
     }
 
     /// Demo mode only: the server lists its demo people and their shared password.
-    func demoAccounts() async -> DemoAccountsDTO? {
+    /// `quiet` skips the notice (the login screen just hides the list when there is none).
+    func demoAccounts(quiet: Bool = false) async -> DemoAccountsDTO? {
         do {
             return try await api.get("/auth/demo-accounts")
         } catch APIClient.APIError.status(404, _) {
-            notice = "The server isn't in demo mode, so log in with your own email and password."
+            if !quiet { notice = "The server isn't in demo mode, so log in with your own email and password." }
         } catch {
-            notice = "Couldn't reach the server: \(error.localizedDescription)"
+            if !quiet { notice = "Couldn't reach the server: \(error.localizedDescription)" }
         }
         return nil
     }
 
-    /// Email and password login; the server keeps the session in a cookie.
+    /// Email and password login; the server keeps the session in a cookie. Logging in turns
+    /// live data on, so there's no separate switch to find first.
     @discardableResult
     func logIn(email: String, password: String) async -> Bool {
+        let wasLive = useLiveData
         do {
             let _: MeDTO = try await api.post("/auth/login", body: LoginBody(email: email, password: password))
+            if !wasLive { setLiveData(true) }
             await refresh()
             return true
         } catch APIClient.APIError.status(_, let detail) {
             notice = detail.isEmpty ? "Couldn't log in." : detail
         } catch {
-            notice = "Couldn't log in: \(error.localizedDescription)"
+            notice = "Couldn't reach the server at \(serverURL). Check Developer settings. (\(error.localizedDescription))"
         }
         return false
     }
@@ -108,7 +119,7 @@ final class AppModel {
     /// A fresh single-use SensorBio SDK token for the logged-in person. Needs live data and a login,
     /// because the server only mints tokens for someone it knows.
     func sdkToken() async throws -> SDKTokenDTO {
-        guard useLiveData else { throw SDKSignInError.needsLogin }
+        guard useLiveData, loggedIn else { throw SDKSignInError.needsLogin }
         do {
             return try await api.post("/sdk/token", body: APIClient.Empty())
         } catch APIClient.APIError.status(401, _) {
@@ -119,7 +130,7 @@ final class AppModel {
     func logOut() async {
         let _: OkDTO? = try? await api.post("/auth/logout", body: APIClient.Empty())
         loadDemoData()
-        notice = "Logged out. Showing demo data until you log in again."
+        notice = "Logged out."
     }
 
     // MARK: Goals
@@ -254,7 +265,7 @@ enum SDKSignInError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .needsLogin: return "Turn on live data and log in first (Account → Server)."
+        case .needsLogin: return "Log in first on the Account tab."
         }
     }
 }

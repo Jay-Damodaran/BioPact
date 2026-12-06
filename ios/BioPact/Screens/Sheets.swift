@@ -83,7 +83,7 @@ struct ComposeGoalSheet: View {
                 Text(goal.message).font(.system(size: 18)).foregroundStyle(Palette.secondary)
             }
             if goal.isDemo {
-                Text("Demo answer. Turn on live data in Account → Server to use the real goal assistant.")
+                Text("Demo answer. Log in on the Account tab to use the real goal assistant.")
                     .font(.system(size: 14)).foregroundStyle(Palette.secondary)
             }
         }

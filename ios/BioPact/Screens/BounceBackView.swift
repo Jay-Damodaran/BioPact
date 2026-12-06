@@ -21,7 +21,7 @@ struct BounceBackView: View {
                 }
 
                 step(1, "Sign in to SensorBio", done: band.signedIn,
-                     detail: band.signedIn ? "Signed in through BioPact." : "Uses your BioPact login. Needs live data on.") {
+                     detail: band.signedIn ? "Signed in through BioPact." : "Uses your BioPact login (Account tab).") {
                     if !band.signedIn {
                         PillButton(title: band.working ? "Signing in…" : "Sign in", fullWidth: true) {
                             Task { await band.signIn(token: model.sdkToken) }

@@ -1,15 +1,31 @@
 import SwiftUI
 
-/// Account: greeting, Pact Pass, then grouped rows (pacts, rewards, account settings).
+/// Account: greeting and login, Pact Pass, grouped rows, and Developer settings at the bottom.
 struct AccountView: View {
     @Environment(AppModel.self) private var model
+    @State private var loggingIn = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     BrandMark().padding(.top, 70)
-                    DisplayTitle("Hey \(model.displayName)", size: 52).padding(.top, 10)
+                    DisplayTitle("Hey \(model.loggedIn ? model.firstName : "there")", size: 52).padding(.top, 10)
+
+                    if model.loggedIn {
+                        HStack(spacing: 6) {
+                            Text("Logged in").foregroundStyle(Palette.secondary)
+                            Text("·").foregroundStyle(Palette.tertiary)
+                            Button("Log out") { Task { await model.logOut() } }
+                                .foregroundStyle(Palette.ink)
+                                .buttonStyle(.plain)
+                                .underline()
+                        }
+                        .font(.system(size: 17))
+                        .padding(.top, 6)
+                    } else {
+                        loginCard.padding(.top, 22)
+                    }
 
                     NavigationLink(value: AccountRoute.pass) { passCard }
                         .buttonStyle(.plain)
@@ -25,7 +41,10 @@ struct AccountView: View {
                     group("Account") {
                         link(.privacy, "Privacy and sharing", "Choose what pact members can see.")
                         link(.wristband, "Wristband", "Your SensorBio data and how it's used.")
-                        link(.server, "Server", model.useLiveData ? "Live data from the BioPact server." : "Using demo data.")
+                    }
+                    group("Developer", size: 30) {
+                        link(.developer, "Server and data",
+                             model.useLiveData ? "Live data from \(model.serverURL)" : "Sample data, no server")
                     }
                 }
                 .padding(.horizontal, Metrics.side)
@@ -41,11 +60,27 @@ struct AccountView: View {
                 case .saved: SavedGoalsView()
                 case .privacy: PrivacyView()
                 case .wristband: WristbandView()
-                case .server: ServerSettingsView()
+                case .developer: DeveloperSettingsView()
                 }
             }
             .hiddenNavigationBar()
+            .sheet(isPresented: $loggingIn) { LoginView() }
         }
+    }
+
+    private var loginCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Log in to see your pacts").font(.system(size: 22, weight: .semibold))
+            Text(model.useLiveData ? "Your pacts, places and rewards come from your BioPact account."
+                                   : "You're looking at sample data. Log in to see your own pacts and rewards.")
+                .font(.system(size: 17))
+                .foregroundStyle(Palette.secondary)
+            PillButton(title: "Log in", fullWidth: true) { loggingIn = true }
+        }
+        .foregroundStyle(Palette.ink)
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(radius: 26, fill: Palette.blush.opacity(0.6), shadow: false)
     }
 
     private var passCard: some View {
@@ -66,9 +101,10 @@ struct AccountView: View {
         .card(radius: 26, stroke: Palette.hairline, shadow: false)
     }
 
-    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func group<Content: View>(_ title: String, size: CGFloat = 44,
+                                      @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            DisplayTitle(title, size: 44)
+            DisplayTitle(title, size: size)
             content()
         }
         .padding(.top, 54)
@@ -80,7 +116,7 @@ struct AccountView: View {
     }
 }
 
-enum AccountRoute: Hashable { case pass, history, wallet, saved, privacy, wristband, server }
+enum AccountRoute: Hashable { case pass, history, wallet, saved, privacy, wristband, developer }
 
 struct PactPassView: View {
     @Environment(AppModel.self) private var model
@@ -206,19 +242,16 @@ struct WristbandView: View {
     }
 }
 
-/// Live data or demo data, the server address, and logging in.
-struct ServerSettingsView: View {
+/// Developer settings: live data or sample data, and the server address. Logging in is on
+/// the Account tab; this screen is only for pointing the app at a server.
+struct DeveloperSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var address = ""
-    @State private var demo: DemoAccountsDTO?
-    @State private var email = ""
-    @State private var password = ""
-    @State private var working = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                DisplayTitle("Server", size: 38)
+                DisplayTitle("Developer", size: 38)
                 Toggle(isOn: Binding(get: { model.useLiveData }, set: { on in
                     model.setServerURL(address)
                     model.setLiveData(on)
@@ -226,7 +259,7 @@ struct ServerSettingsView: View {
                 })) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Use live data").font(.system(size: 19, weight: .semibold))
-                        Text("Off: the app shows demo data and needs no server.")
+                        Text("Off: the app shows sample data and needs no server. Logging in turns this on.")
                             .font(.system(size: 16)).foregroundStyle(Palette.secondary)
                     }
                 }
@@ -234,20 +267,18 @@ struct ServerSettingsView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Server address").font(.system(size: 17, weight: .semibold))
-                    field("http://127.0.0.1:8000", text: $address).urlKeyboard()
+                    TextField("http://127.0.0.1:8000", text: $address)
+                        .textFieldStyle(.plain)
+                        .urlKeyboard()
+                        .font(.system(size: 18))
+                        .padding(14)
+                        .card(radius: 12, stroke: Palette.hairline, shadow: false)
                         .onSubmit { model.setServerURL(address) }
-                    Text("Simulator: 127.0.0.1 reaches the server on the same Mac. Real iPhone: use the Mac's name.local or Wi-Fi address, and start the server with --host 0.0.0.0.")
+                    Text("Simulator: http://127.0.0.1:8000. Real iPhone: http://<Mac name>.local:8000 or the Mac's Wi-Fi address, with the server started with --host 0.0.0.0.")
                         .font(.system(size: 15)).foregroundStyle(Palette.secondary)
                 }
 
-                if model.useLiveData {
-                    if let notice = model.notice { NoticeBanner(text: notice) }
-                    loginForm
-                    demoPeople
-                    PillButton(title: "Log out", style: .outline) { Task { await model.logOut() } }
-                } else if let notice = model.notice {
-                    NoticeBanner(text: notice)
-                }
+                if let notice = model.notice { NoticeBanner(text: notice) }
             }
             .padding(Metrics.side)
             .padding(.bottom, Metrics.tabBarClearance)
@@ -255,70 +286,6 @@ struct ServerSettingsView: View {
         .background(Color.white)
         .onAppear { address = model.serverURL }
         .onDisappear { model.setServerURL(address) }
-        .inlineTitle("Server")
-    }
-
-    private var loginForm: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Log in").font(.system(size: 20, weight: .semibold))
-            if model.displayName != "there" {
-                Text("Logged in as \(model.displayName).")
-                    .font(.system(size: 16)).foregroundStyle(Palette.secondary)
-            }
-            field("Email", text: $email).emailKeyboard()
-            SecureField("Password", text: $password)
-                .textFieldStyle(.plain)
-                .font(.system(size: 18))
-                .padding(14)
-                .card(radius: 12, stroke: Palette.hairline, shadow: false)
-            PillButton(title: working ? "Logging in…" : "Log in", fullWidth: true) {
-                logIn(email, password)
-            }
-            .disabled(working || email.isEmpty || password.isEmpty)
-            .opacity(email.isEmpty || password.isEmpty ? 0.5 : 1)
-        }
-    }
-
-    @ViewBuilder private var demoPeople: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Demo people").font(.system(size: 20, weight: .semibold))
-            if let demo {
-                ForEach(demo.emails, id: \.self) { address in
-                    Button { logIn(address, demo.password) } label: {
-                        ChevronRow(title: Self.name(of: address), subtitle: address, titleSize: 18)
-                    }
-                    .buttonStyle(.plain)
-                }
-            } else {
-                Text("Works when the server runs with DEMO_MODE=true.")
-                    .font(.system(size: 15)).foregroundStyle(Palette.secondary)
-                PillButton(title: "Show demo people", style: .outline) {
-                    model.setServerURL(address)
-                    Task { demo = await model.demoAccounts() }
-                }
-            }
-        }
-    }
-
-    private func field(_ placeholder: String, text: Binding<String>) -> some View {
-        TextField(placeholder, text: text)
-            .textFieldStyle(.plain)
-            .font(.system(size: 18))
-            .padding(14)
-            .card(radius: 12, stroke: Palette.hairline, shadow: false)
-    }
-
-    private func logIn(_ email: String, _ password: String) {
-        model.setServerURL(address)
-        working = true
-        Task {
-            if await model.logIn(email: email, password: password) { self.password = "" }
-            working = false
-        }
-    }
-
-    /// "maya@demo.biopact" → "Maya"
-    static func name(of email: String) -> String {
-        (email.split(separator: "@").first.map(String.init) ?? email).capitalized
+        .inlineTitle("Developer")
     }
 }

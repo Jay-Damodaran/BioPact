@@ -120,7 +120,7 @@ conflicts with the notes, this file wins. Add a line when you decide something.
   and ECG; the SDK key stays on our server and is exchanged at `POST /sdk/v1/token` for a
   single-use user token. Not needed for the core app; only for a live demo such as the
   bounce-back duel.
-- Open with Bilal: his catalogue marks `recovery_score` shareable; ours marks it private.
+- `recovery_score` is private in both catalogues (resolved with Bilal, Dec 5: goal_compiler now reads the `private` flag from this catalogue).
 
 ## Goal compiler ↔ scoring engine split (Jay, Dec 5)
 
@@ -149,6 +149,38 @@ Agreed after reviewing Bilal's `bilal/ai-rewards` branch:
 - **`recovery_score` is private** (raw value never shown to others; progress and rank are).
 - Bilal's shared-file edits (`configs.py` `DB_PATH`, `ARCHITECTURE.md`, `ROLES.md`) are fine;
   review them when his branch merges.
+
+## Goal compiler, coupons and friend rewards: Bilal's side of the split (Bilal, Dec 5)
+
+How `bilal/ai-rewards` was changed to fit the split above:
+- **No scoring in goal_compiler.** `goal_compiler/rules.py` is deleted. "Test on my past data"
+  (`POST /goals/{id}/preview`) calls `scoring_engine.interface.preview`, for the signed-in user's
+  own data only (`X-User-Id`, our `User.id`). The debrief counts days met, streaks and comebacks
+  from the scoring engine's day results; a missing day counts as missed, an excused day is left out.
+- **Rules are saved in `GoalRule`** with its current columns; no new columns needed. Status and
+  category live inside `rule_json`; `measurable` = the rule can be tracked; `rejection_note` = the
+  user's reason. Rows whose `rule_json` isn't a valid rule are ignored by goal_compiler.
+- **Metrics:** goal_compiler builds on `DB/bioprofiles_DB/metrics.py` and reads `private` from it.
+  Goals may use the 16 original metrics plus `awakenings`, `step_active_min`, `workouts`,
+  `meditation_sessions`, `meditation_minutes`, and sessions and minutes per exercise type. Safe
+  ranges are in `goal_compiler/safety.py` (`LIMITS`). Left out on purpose: calories (no eating or
+  weight goals), the private sleep vitals (SpO2, breathing rate, sleep HR and HRV), spot checks.
+- **`rest_day_credit` is true only for exercise goals:** `safety.check_rule` sets it from
+  `scoring_engine.rule_adapter.TRAINING_METRICS`, so the rule never says something the engine ignores.
+- **Ranking modes:** goal_compiler lists completion, improvement and raw (`GET /goals/ranking-modes`,
+  for the pact creator), and the debrief takes the pact's mode to say how first place was won.
+- **Coupons:** offers are rows in `Coupon` (`goal_tags` = the goal category, or `any`), so
+  `Pact.reward_coupon_id` points at them. Two coupon_catalog tables add what `Coupon` lacks:
+  `coupon_offer_terms` (discount text, code prefix, quantity left, expiry) and `coupon_issued` (the
+  wallet: code, opened, used). `reward_coupon_id` empty = surprise picked to fit the goal;
+  `reward_is_surprise` hides a chosen offer until it's opened. Winners = rank 1 in `PactStanding`,
+  passed in by settlement; at least 4 days of data to receive one.
+- **Friend rewards:** one line of text in `FriendReward`, linked as `Pact.reward_friend_id`, for
+  first place. The earlier forfeits and "everyone who beat their normal" rewards were dropped to
+  match "rewards go to first place".
+- **For the scoring engine (suggestion):** a "% of normal" target needs a floor under the normal,
+  or someone whose normal is 0 meets it every day. The old goal_compiler floors are listed in
+  `goal_compiler/README.md` ("For Jay").
 
 ## Open
 

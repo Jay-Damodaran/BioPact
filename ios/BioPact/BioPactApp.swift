@@ -41,6 +41,7 @@ struct RootView: View {
         .preferredColorScheme(tab == .pact ? .dark : .light)
         .sheet(isPresented: $composing) { ComposeGoalSheet() }
         .task { await model.refresh() }
+        .beforeYouStart()  // terms + code of conduct, until the person agrees
     }
 }
 

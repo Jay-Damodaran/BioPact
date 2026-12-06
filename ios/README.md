@@ -64,6 +64,7 @@ If the server can't be reached, the app shows a notice and keeps the demo data.
 | `BioPact/Data/APIClient.swift` | Calls to the BioPact server (session cookie login) |
 | `BioPact/Data/AppModel.swift` | App state: demo data or live data |
 | `BioPact/Screens/` | The five tabs and the sheets |
+| `BioPact/Screens/BeforeYouStartView.swift` | Terms and code of conduct (`terms/CODE_OF_CONDUCT.md`), shown until the person agrees. To show it again in the simulator: remove the app, then ⌘R |
 | `Config/Info.plist` | Allows plain HTTP to the server on the same Mac or local network |
 
 Privacy follows the repo rules: leaderboards show progress and place, never raw heart

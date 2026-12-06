@@ -2,8 +2,16 @@
 
 **Owner:** Reyan (Person 3: app + social)
 
-Sends cheers between pact members. Delivered once, never stored.
+Cheers between pact members. **Never stored or logged:** held in memory, delivered once
+over Server-Sent Events, and dropped. A cheer for someone offline waits in memory until
+they connect (a restart drops it).
 
-Reads: pact membership from `pact_services`. Writes: nothing.
+- Both people must be active members of the pact (asks `pact_services.membership`).
+- Preset cheers or up to 100 characters of your own; 20 per 10 minutes per sender.
+- A cheer carries only words, the sender's display name and the pact ID.
 
-Rules for this folder: see `ROLES.md` and `CLAUDE.md` at the repo root.
+| Method | Path | |
+|---|---|---|
+| GET | `/cheers/presets` | |
+| POST | `/cheers` | `{pact_id, to_user_id, preset? , text?}` |
+| GET | `/cheers/stream` | EventSource, event `cheer` |

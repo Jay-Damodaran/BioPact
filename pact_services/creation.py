@@ -45,6 +45,10 @@ def create_pact(
     if not rule.trackable:
         raise PactError("This goal can't be tracked with the wristband, so it can't become a pact.")
 
+    problems = integrations.eligibility_problems(session, goal_rule_id, creator_id)
+    if problems:
+        raise PactError(" ".join(problems))
+
     if mode != PactMode.SOLO and ranking_mode == RankingMode.RAW and rule.private:
         raise PactError("This goal uses private health data, so it can't be a head-to-head race. "
                         "Try \"Beat your normal\" instead.")

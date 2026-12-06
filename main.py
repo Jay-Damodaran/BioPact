@@ -27,12 +27,20 @@ OPTIONAL_ROUTERS = [
     ("goal_compiler.routes", "goal_compiler.service", "seed_saved_rules"),
     ("coupon_catalog.routes", "coupon_catalog.service", "seed_offers"),
     ("user_defined_rewards.routes", None, None),
+    ("fair_play.routes", None, None),  # Jay: reports, under-review badges
+    ("data_sync.routes", None, None),  # Jay: "Sync now"
 ]
 
 
 def _user_id_as_str(me: int = Depends(current_user)) -> str:
     """Bilal's routers identify users with a string ID (X-User-Id until login existed)."""
     return str(me)
+
+
+def _login_override(module_current_user):
+    """The logged-in user in the type the module's own current_user returns (int or str)."""
+    wants_int = module_current_user.__annotations__.get("return") in (int, "int")
+    return current_user if wants_int else _user_id_as_str
 
 
 def _advance_pacts() -> None:
@@ -56,8 +64,16 @@ async def lifespan(_app: FastAPI):
             await asyncio.sleep(LIFECYCLE_EVERY_S)
 
     task = asyncio.create_task(tick())
+    # Jay: sync SensorBio (skipped without a key), fair-play checks, scores and tiers.
+    try:
+        from data_sync.refresh import start_background_refresh
+        stop_refresh = start_background_refresh()
+    except ImportError:
+        stop_refresh = None
     yield
     task.cancel()
+    if stop_refresh is not None:
+        stop_refresh.set()
 
 
 app = FastAPI(title="BioPact", lifespan=lifespan)
@@ -72,7 +88,7 @@ for router_module, _, _ in OPTIONAL_ROUTERS:
         continue
     app.include_router(module.router)
     if hasattr(module, "current_user"):
-        app.dependency_overrides[module.current_user] = _user_id_as_str
+        app.dependency_overrides[module.current_user] = _login_override(module.current_user)
 
 # Last, so API routes win. html=True serves index.html at "/".
 app.mount("/", StaticFiles(directory=configs.APP_DIR, html=True), name="app")

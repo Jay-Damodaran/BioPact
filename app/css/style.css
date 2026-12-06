@@ -173,3 +173,9 @@ input.code { text-transform: uppercase; letter-spacing: .3em; font-size: 1.4rem;
 .card.race:hover, .card.race:focus-visible { border-color: var(--brand); }
 .race-icon { font-size: 1.6rem; line-height: 1; }
 .board .total { display: block; font-size: .85rem; font-weight: 700; color: var(--brand); margin-top: 2px; }
+
+/* Fair play */
+.row-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.report-btn { background: none; border: none; padding: 2px 4px; font: inherit; font-size: .8rem; color: var(--muted);
+  text-decoration: underline; cursor: pointer; }
+.badge.review { margin-left: 6px; font-size: .65rem; vertical-align: middle; }

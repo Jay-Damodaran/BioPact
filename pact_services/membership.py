@@ -10,7 +10,7 @@ from sqlmodel import Session
 from DB.pacts_DB.models import MemberStatus, PactMember, PactMode, PactStatus, RankingMode
 from login_consent import service as consent
 from login_consent.db import session_scope
-from pact_services import store
+from pact_services import integrations, store
 from pact_services.errors import PactError
 
 
@@ -39,6 +39,9 @@ def join(session: Session, pact_id: int, user_id: int,
         raise PactError("You can't rejoin this pact.", 403)
     if pact.status != PactStatus.OPEN:
         raise PactError("This pact has already started. Join the next one!", 409)
+    problems = integrations.eligibility_problems(session, pact.goal_rule_id, user_id)
+    if problems:
+        raise PactError(" ".join(problems))
     if store.count_active_members(session, pact_id) >= pact.max_members:
         raise PactError("This pact is full.", 409)
 

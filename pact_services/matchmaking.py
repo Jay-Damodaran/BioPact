@@ -32,6 +32,9 @@ def enqueue(session: Session, user_id: int, goal_rule_id: int) -> MatchQueueEntr
         raise PactError("Pick a goal the wristband can track first.")
     if not consent.has_consented(session, user_id):
         raise PactError("Please accept the data-sharing terms before finding a pact.", 403)
+    problems = integrations.eligibility_problems(session, goal_rule_id, user_id)
+    if problems:
+        raise PactError(" ".join(problems))
     existing = store.waiting_entry(session, user_id, goal_rule_id)
     if existing:
         return existing
@@ -98,7 +101,8 @@ def run(session: Session, today: date, min_size: int = MIN_GROUP,
         rule = integrations.get_rule_info(session, goal_rule_id)
         raw_allowed = bool(rule and rule.metric and not rule.private and not rule.lower_is_better)
         # Drop anyone who withdrew consent since joining the queue.
-        entries = [e for e in entries if consent.has_consented(session, e.user_id)]
+        entries = [e for e in entries if consent.has_consented(session, e.user_id)
+                   and not integrations.eligibility_problems(session, goal_rule_id, e.user_id)]
         entries.sort(key=_tier_key)
         start = 0
         for size in group_sizes(len(entries), min_size, max_size):

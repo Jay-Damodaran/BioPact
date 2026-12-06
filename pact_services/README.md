@@ -66,3 +66,11 @@ numbers, and the leaderboard shows each person's total (e.g. "13.3 mi").
 **Needs from others:** Bilal's goal checker must know `step_distance_mi`, `running_minutes`
 and the other new metrics (it reads `DB/metric_catalogue.json`, which Jay hasn't exported
 yet), and a saved rule for each of the four race goals in `app/js/main.js` (`RACES`).
+
+## Goal eligibility (Jay's `check_eligibility`)
+
+`create_pact`, `membership.join` and `matchmaking.enqueue` refuse (422) a goal relative to
+the person's normal when they have no usable normal yet, or a "% of normal" goal when their
+normal is zero. The message comes from `scoring_engine.interface.check_eligibility` and
+mentions only the person's own data. `matchmaking.run` quietly skips queued people who are
+no longer eligible.

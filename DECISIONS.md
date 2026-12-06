@@ -150,8 +150,23 @@ Agreed after reviewing Bilal's `bilal/ai-rewards` branch:
 - Bilal's shared-file edits (`configs.py` `DB_PATH`, `ARCHITECTURE.md`, `ROLES.md`) are fine;
   review them when his branch merges.
 
+## Fair play (Jay, Dec 5)
+
+- **Three automatic checks** on activity and sleep metrics: impossible values, spikes (2x the
+  person's recent best, 3x their normal, 14+ days of history) and shared bands (identical step
+  counts on 3+ days). Vitals are never flagged: an odd heart rate is a wellness matter.
+  The first spike rule (3x normal, 7 days of history) flagged 4-6 real participants after
+  Thanksgiving week; the stricter rule flags none.
+- **Removal needs reports from at least half of the other members AND an automatic flag**
+  during the pact. Reports alone (ganging up) or flags alone (false alarms) never remove anyone.
+- **Reports use fixed reasons**, never free text, so no one types health details into them.
+- **Others see only "under review"**; the flagged person sees which metric and day.
+
 ## Open
 
+- **"% of normal" with a normal of 0 (Jay, to do after fair_play):** 110% of 0 is 0, so
+  every day is met. Plan: a warning check in `scoring_engine.interface` for preview and
+  pact creation, and score "% of 0" as missing (not met). No per-metric minimums.
 - Login: our own users table vs "Sign in with SensorBio" (Reyan).
 - Moving the database path into `configs.py` (shared file, needs the team's OK).
 - Owners for the FastAPI entry point (`main.py`) and any repo-wide `tests/` folder.

@@ -1,4 +1,4 @@
-"""Keeps data and leaderboards fresh while the app runs: sync, then score, then tiers.
+"""Keeps data and leaderboards fresh while the app runs: sync, fair-play checks, scores, tiers.
 
 This is the "Sync now / timer" trigger from ARCHITECTURE.md ("data_sync and
 scoring_engine run on their own"). Nothing calls back into it, and scoring_engine never
@@ -24,6 +24,7 @@ from sqlalchemy.engine import Engine
 from data_sync.client import SensorBioClient
 from data_sync.sync import SyncReport, sync_all
 from DB.engine import get_engine, init_db
+from fair_play.service import detect
 from scoring_engine.run import score_all, yesterday
 from scoring_engine.tiers import compute_tiers
 
@@ -42,6 +43,7 @@ class RefreshReport:
     as_of: date
     sync: Optional[SyncReport]  # None when skipped or failed
     sync_note: str  # "ok", "skipped: no API key", "failed: <ExceptionType>"
+    flags: dict[str, int]  # fair_play: {"checked_users": n, "new_flags": n}
     pacts: dict[str, int]  # {"scored": n, "skipped": n}
     tiers: int  # users given a tier
 
@@ -75,9 +77,10 @@ def refresh(engine: Optional[Engine] = None, client_factory: ClientFactory = Sen
         init_db(engine)
         synced, note = _sync(engine, client_factory, today)
         as_of = yesterday() if today is None else today - timedelta(days=1)
+        flags = detect(engine, as_of)
         pacts = score_all(engine, as_of)
         tiers = compute_tiers(engine, as_of)
-        report = RefreshReport(as_of, synced, note, pacts, len(tiers))
+        report = RefreshReport(as_of, synced, note, flags, pacts, len(tiers))
         log.info("Refresh done: sync %s, pacts %s, tiers %s", note, pacts, len(tiers))
         return report
     finally:

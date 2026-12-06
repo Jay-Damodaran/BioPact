@@ -22,11 +22,11 @@ final class AppModel {
     init() {
         let defaults = UserDefaults.standard
         useLiveData = defaults.bool(forKey: "useLiveData")
-        serverURL = defaults.string(forKey: "serverURL") ?? "http://localhost:8000"
+        serverURL = defaults.string(forKey: "serverURL") ?? "http://127.0.0.1:8000"
     }
 
     private var api: APIClient {
-        APIClient(baseURL: URL(string: serverURL) ?? URL(string: "http://localhost:8000")!)
+        APIClient(baseURL: URL(string: serverURL) ?? URL(string: "http://127.0.0.1:8000")!)
     }
 
     // MARK: Settings
@@ -103,6 +103,17 @@ final class AppModel {
             notice = "Couldn't log in: \(error.localizedDescription)"
         }
         return false
+    }
+
+    /// A fresh single-use SensorBio SDK token for the logged-in person. Needs live data and a login,
+    /// because the server only mints tokens for someone it knows.
+    func sdkToken() async throws -> SDKTokenDTO {
+        guard useLiveData else { throw SDKSignInError.needsLogin }
+        do {
+            return try await api.post("/sdk/token", body: APIClient.Empty())
+        } catch APIClient.APIError.status(401, _) {
+            throw SDKSignInError.needsLogin
+        }
     }
 
     func logOut() async {
@@ -235,5 +246,15 @@ final class AppModel {
         if t.contains("bed") || t.contains("sleep") { return goal("Consistent bedtime", "You fall asleep within 45 minutes of your normal bedtime.", .sleep) }
         if t.contains("stress") || t.contains("calm") { return goal("Bounce back from stress", "Your resting heart-rate variability is at or above your normal.", .stress) }
         return goal("Beat your normal steps", "You walk at least 10% more steps than your normal.", .movement)
+    }
+}
+
+enum SDKSignInError: LocalizedError {
+    case needsLogin
+
+    var errorDescription: String? {
+        switch self {
+        case .needsLogin: return "Turn on live data and log in first (Account → Server)."
+        }
     }
 }

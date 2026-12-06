@@ -141,6 +141,13 @@ struct WalletEntryDTO: Decodable {
 
 struct CompileBody: Encodable { let goalText: String; let research: Bool }
 struct LoginBody: Encodable { let email: String; let password: String }
+
+/// A single-use SensorBio SDK token from our server (POST /sdk/token), for one SDK sign-in.
+struct SDKTokenDTO: Decodable {
+    let sdkToken: String
+    let organizationId: String
+    let sdkUserId: String
+}
 struct CreatePactBody: Encodable {
     let goalRuleId: Int
     let mode: String

@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		B10C0A010000000000000010 /* SensorBioSDK in Frameworks */ = {isa = PBXBuildFile; productRef = B10C0A010000000000000012 /* SensorBioSDK */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		B10C0A010000000000000001 /* BioPact.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BioPact.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -23,6 +27,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B10C0A010000000000000010 /* SensorBioSDK in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +70,7 @@
 			);
 			name = BioPact;
 			packageProductDependencies = (
+				B10C0A010000000000000012 /* SensorBioSDK */,
 			);
 			productName = BioPact;
 			productReference = B10C0A010000000000000001 /* BioPact.app */;
@@ -94,6 +100,9 @@
 			);
 			mainGroup = B10C0A010000000000000004;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				B10C0A010000000000000011 /* XCRemoteSwiftPackageReference "mobile_sensorbio_sdk_ios_binary" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B10C0A010000000000000005 /* Products */;
 			projectDirPath = "";
@@ -146,7 +155,7 @@
 					"DEBUG=1",
 					"$(inherited)",
 				);
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -170,7 +179,7 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -256,6 +265,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		B10C0A010000000000000011 /* XCRemoteSwiftPackageReference "mobile_sensorbio_sdk_ios_binary" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/GetSensr-io/mobile_sensorbio_sdk_ios_binary.git";
+			requirement = {
+				kind = exactVersion;
+				version = 7.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B10C0A010000000000000012 /* SensorBioSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B10C0A010000000000000011 /* XCRemoteSwiftPackageReference "mobile_sensorbio_sdk_ios_binary" */;
+			productName = SensorBioSDK;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = B10C0A010000000000000009 /* Project object */;
 }

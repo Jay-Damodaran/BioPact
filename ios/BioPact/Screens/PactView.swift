@@ -6,6 +6,7 @@ struct PactView: View {
     @Environment(AppModel.self) private var model
     @Binding var composing: Bool
     @State private var cheering = false
+    @State private var bouncing = false
 
     private var pact: Pact? {
         model.pacts.first { $0.id == model.selectedPactID } ?? model.pacts.first
@@ -35,6 +36,7 @@ struct PactView: View {
             .sheet(isPresented: $cheering) {
                 if let pact { CheersSheet(pact: pact) }
             }
+            .navigationDestination(isPresented: $bouncing) { BounceBackView() }
             .hiddenNavigationBar()
         }
     }
@@ -80,6 +82,7 @@ struct PactView: View {
 
             ScrollView(.horizontal) {
                 HStack(spacing: 14) {
+                    quickCard("waveform.path.ecg", "Bounce-back", "Live heart rate from your wristband.") { bouncing = true }
                     quickCard("hands.clap", "Cheers", "Send a boost to someone in your pact.") { cheering = true }
                     quickCard("bed.double", "Rest days", "Low recovery? A missed workout is excused.") {}
                     quickCard("plus.circle", "New pact", "Start another goal with friends.") { composing = true }

@@ -20,7 +20,7 @@ brand assets.
 
 ## Run it on your laptop
 
-Needs Xcode 16 or newer (the project uses Xcode's folder-synced format). Built and
+Needs Xcode 16.3 or newer and iOS 18 (the SensorBio SDK's minimums). Built and
 checked on the Mac mini without Xcode, so the first build happens on the laptop.
 
 ```bash
@@ -42,15 +42,43 @@ New Swift files dropped into `ios/BioPact/` are picked up automatically (no proj
 
 ## Live data (optional)
 
-1. On the laptop, start the backend from the repo root (Python 3.10+):
+1. On the Mac, from the repo root (Python 3.10+), with `DEMO_MODE=true` in `.env`:
    ```bash
-   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-   DEMO_MODE=true .venv/bin/uvicorn main:app --port 8000
+   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # once
+   .venv/bin/python -m data_sync.seed && .venv/bin/python -m demo.seed_pacts   # once
+   .venv/bin/python -m uvicorn main:app --host 0.0.0.0
    ```
-2. In the app: Account → Server → turn on **Use live data**, keep `http://localhost:8000`,
-   tap **Load demo people**, pick someone.
+2. In the app: Account → Server → turn on **Use live data** and set the address:
+   - **Simulator:** `http://127.0.0.1:8000`
+   - **Real iPhone:** `http://<Mac's name>.local:8000` (name from `scutil --get LocalHostName`)
+     or `http://<Mac's address>:8000` (address from `ipconfig getifaddr en0`). Same Wi-Fi
+     as the Mac; tap Allow if the phone asks about the local network.
+3. Tap **Show demo people** and pick someone (Maya has a won pact), or log in with an email
+   and password from `demo.claim_account`.
 
 If the server can't be reached, the app shows a notice and keeps the demo data.
+"Connection refused" on a real iPhone means the address points at the phone itself
+(`127.0.0.1`/`localhost`), or the server wasn't started with `--host 0.0.0.0`.
+
+## Live heart rate (SensorBio SDK)
+
+Pact tab → **Bounce-back** (or Account → Wristband → Live heart rate). It uses the SensorBio
+mobile SDK (`mobile_sensorbio_sdk_ios_binary`, exact version 7.0.0; Xcode fetches it on first
+open) to sign in, pair the wristband over Bluetooth, and record live heart rate. After a
+stressful moment it shows the peak, the drop in the minute after the peak, and how long until
+heart rate is back near where it started.
+
+Needs:
+- **A real iPhone on iOS 18+** (Bluetooth doesn't work in the simulator) and Xcode 16.3+.
+- **`SENSORBIO_SDK_KEY=sbsk_...` in the server's `.env`** (platform.sensorbio.com → Developer
+  Tools → SDK key). The server swaps it for a single-use token at `POST /sdk/token`
+  (`sensorbio_sdk/`); the key never reaches the phone.
+- Live data on and a BioPact login in the app (Account → Server).
+- A wristband that isn't someone else's: pairing links the band to the SensorBio account the
+  SDK creates for this BioPact person.
+
+Heart rate stays on the phone and in the person's SensorBio account; BioPact's server never
+receives it.
 
 ## Files
 
@@ -63,6 +91,8 @@ If the server can't be reached, the app shows a notice and keeps the demo data.
 | `BioPact/Data/Models.swift` | Goals, pacts, coupons, ranking modes, demo data |
 | `BioPact/Data/APIClient.swift` | Calls to the BioPact server (session cookie login) |
 | `BioPact/Data/AppModel.swift` | App state: demo data or live data |
+| `BioPact/Data/BandLink.swift` | SensorBio SDK: sign-in, pairing, live heart rate, bounce-back numbers |
+| `BioPact/Screens/BounceBackView.swift` | Bounce-back screen and the pairing sheet |
 | `BioPact/Screens/` | The five tabs and the sheets |
 | `Config/Info.plist` | Allows plain HTTP to the server on the same Mac or local network |
 

@@ -1,13 +1,25 @@
 import SwiftUI
+#if canImport(SensorBioSDK)
+import SensorBioSDK
+#endif
 
 @main
 struct BioPactApp: App {
     @State private var model = AppModel()
+    @State private var band = BandLink()
+
+    init() {
+        #if canImport(SensorBioSDK)
+        // Before anything touches the SDK: the hackathon org lives on SensorBio's production API.
+        SB_SDK.environment = .production
+        #endif
+    }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
+                .environment(band)
                 .tint(Palette.red)
         }
     }
@@ -45,5 +57,5 @@ struct RootView: View {
 }
 
 #Preview {
-    RootView().environment(AppModel())
+    RootView().environment(AppModel()).environment(BandLink())
 }

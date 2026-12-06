@@ -191,6 +191,10 @@ struct WristbandView: View {
                 Text("BioPact reads your daily sleep, steps, workouts, recovery and heart-rate variability from SensorBio. Each goal is scored against your own normal.")
                     .font(.system(size: 18)).foregroundStyle(Palette.secondary)
                 ChevronRow(title: "SensorBio", subtitle: "Connected through your organisation", icon: "applewatch")
+                NavigationLink { BounceBackView() } label: {
+                    ChevronRow(title: "Live heart rate", subtitle: "Pair your wristband with the SensorBio SDK.", icon: "waveform.path.ecg")
+                }
+                .buttonStyle(.plain)
                 ChevronRow(title: "What we never share", subtitle: "Raw heart rate, HRV and recovery stay private.",
                            icon: "lock", showsDivider: false)
             }
@@ -230,9 +234,9 @@ struct ServerSettingsView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Server address").font(.system(size: 17, weight: .semibold))
-                    field("http://localhost:8000", text: $address).urlKeyboard()
+                    field("http://127.0.0.1:8000", text: $address).urlKeyboard()
                         .onSubmit { model.setServerURL(address) }
-                    Text("On the simulator, localhost reaches the server running on the same Mac. On a phone, use the Mac's address on the same Wi-Fi.")
+                    Text("Simulator: 127.0.0.1 reaches the server on the same Mac. Real iPhone: use the Mac's name.local or Wi-Fi address, and start the server with --host 0.0.0.0.")
                         .font(.system(size: 15)).foregroundStyle(Palette.secondary)
                 }
 

@@ -126,6 +126,7 @@ def client():
 
 
 def test_routes(client, monkeypatch):
+    monkeypatch.setattr(configs, "DEMO_MODE", False)  # whatever .env says
     assert client.get("/coupons/wallet").status_code == 401
     assert len(client.get("/coupons/offers", params={"category": "sleep"}).json()) == 3  # sleep + 2 "any"
     assert client.get(f"/coupons/offers/{offer_id('SB')}").json()["sponsor"] == "SensorBio"

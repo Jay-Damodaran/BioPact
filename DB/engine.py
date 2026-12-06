@@ -49,12 +49,15 @@ def get_engine(path: Optional[str | Path] = None) -> Engine:
             "sqlite://",
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,  # one shared connection, so the in-memory DB persists
+            hide_parameters=True,
         )
     else:
         db_file = Path(path) if path else DB_PATH
         db_file.parent.mkdir(parents=True, exist_ok=True)
         engine = create_engine(
-            f"sqlite:///{db_file}", connect_args={"check_same_thread": False}
+            f"sqlite:///{db_file}",
+            connect_args={"check_same_thread": False},
+            hide_parameters=True,  # keep health values out of error messages and logs
         )
     event.listen(engine, "connect", _enable_sqlite_pragmas)
     return engine

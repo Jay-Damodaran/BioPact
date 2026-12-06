@@ -4,64 +4,75 @@ import pytest
 
 from DB.pacts_DB.models import RankingMode
 from scoring_engine.rule_adapter import RuleError, parse_rule, resolve_mode
-from scoring_engine.spec import Direction
+from scoring_engine.spec import ALL_MODES, Comparator, TargetKind
+from scoring_engine.tests.helpers import cond, rule
 
-SLEEP_RULE = {
-    "version": 1, "measurable": True, "metric": "sleep_duration_h", "direction": "at_least",
-    "threshold": 8, "ranking": {"allowed": ["completion", "improvement", "raw"], "default": "completion"},
-    "cap": 9, "safeguards": {"load_cap": False, "rest_days": True},
-}
-
-
-def test_parses_full_rule_from_text():
-    spec = parse_rule(json.dumps(SLEEP_RULE))
-    assert (spec.metric, spec.direction, spec.threshold, spec.cap) == ("sleep_duration_h", Direction.AT_LEAST, 8, 9)
-    assert spec.allowed_modes == (RankingMode.COMPLETION, RankingMode.IMPROVEMENT, RankingMode.RAW)
-    assert spec.rest_days and not spec.load_cap and spec.days_per_week == 7
+# Bilal's seed rule "Sleep 7 to 9 hours a night" (goal_compiler/agent/seed_rules.json)
+SEVEN_TO_NINE = rule(cond("sleep_duration_min", "at_least", 420), cond("sleep_duration_min", "at_most", 540),
+                     days_required=5)
 
 
-def test_defaults_for_minimal_rule():
-    spec = parse_rule({"metric": "workouts", "threshold": 1, "days_per_week": 4})
-    assert spec.direction is Direction.AT_LEAST and spec.default_mode is RankingMode.COMPLETION
-    assert spec.load_cap  # training metric
-    assert spec.rest_days
+def test_parses_bilals_seed_rule_from_text():
+    spec = parse_rule(json.dumps(SEVEN_TO_NINE))
+    assert [(c.metric, c.comparator, c.target) for c in spec.conditions] == [
+        ("sleep_duration_min", Comparator.AT_LEAST, 420), ("sleep_duration_min", Comparator.AT_MOST, 540)]
+    assert (spec.days_required, spec.period_days, spec.every_day) == (5, 7, False)
+    assert spec.metrics == ("sleep_duration_min",)
+    assert spec.allowed_modes == ALL_MODES and spec.default_mode is RankingMode.COMPLETION
+    assert not spec.load_cap and not spec.rest_days
 
 
-def test_rest_days_default_only_for_training_metrics():
-    sleep = parse_rule({"metric": "sleep_duration_h", "threshold": 7.5})
-    steps = parse_rule({"metric": "steps", "threshold": 10000})
-    assert not sleep.rest_days and not steps.rest_days and not sleep.load_cap
-    assert parse_rule({"metric": "sleep_duration_h", "threshold": 7.5,
-                       "safeguards": {"rest_days": True}}).rest_days  # explicit opt-in
+def test_relative_targets():
+    spec = parse_rule(rule(cond("steps", "at_least", 110, "percent_of_baseline"),
+                           cond("sleep_midpoint_min", "within", 45, "distance_from_baseline")))
+    assert spec.conditions[0].target_kind is TargetKind.PERCENT_OF_BASELINE
+    assert spec.conditions[1].comparator is Comparator.WITHIN
+    assert spec.metrics == ("steps", "sleep_midpoint_min")
 
 
-def test_completion_dropped_without_threshold():
-    spec = parse_rule({"metric": "steps", "ranking": {"allowed": ["completion", "raw"], "default": "raw"}})
-    assert spec.allowed_modes == (RankingMode.RAW,)
+def test_exercise_goal_gets_load_cap_and_rest_days():
+    spec = parse_rule(rule(cond("workout_minutes", "at_least", 30), days_required=4, rest_day_credit=True))
+    assert spec.load_cap and spec.rest_days
 
 
-@pytest.mark.parametrize("rule, message", [
+def test_rest_day_credit_ignored_for_sleep_and_steps():
+    for metric in ("sleep_duration_min", "steps"):
+        spec = parse_rule(rule(cond(metric, "at_least", 100), rest_day_credit=True))
+        assert not spec.rest_days and not spec.load_cap
+
+
+def test_unsafe_softened_is_scorable():
+    assert parse_rule(rule(cond("steps", "at_least", 8000), status="unsafe_softened"))
+
+
+@pytest.mark.parametrize("bad, message", [
     ("not json", "valid JSON"),
     ([1, 2], "JSON object"),
-    ({"metric": "steps", "measurable": False}, "can't measure"),
-    ({"metric": "happiness"}, "Unknown metric"),
-    ({"metric": "steps", "direction": "sideways", "threshold": 1}, "direction"),
-    ({"metric": "steps", "threshold": -5}, "greater than 0"),
-    ({"metric": "steps", "threshold": "lots"}, "number"),
-    ({"metric": "steps", "threshold": 1, "days_per_week": 9}, "1 to 7"),
-    ({"metric": "workouts", "days_per_week": 3}, "needs a 'threshold'"),
-    ({"metric": "steps", "threshold": 1, "ranking": {"allowed": ["fastest"]}}, "Unknown ranking"),
-    ({"metric": "steps", "ranking": {"allowed": ["completion"]}}, "default ranking"),
+    (rule(cond("steps"), status="not_measurable"), "can't be tracked"),
+    (rule(cond("steps"), status="unsafe_refused"), "can't be tracked"),
+    (rule(), "no conditions"),
+    (rule("steps"), "must be an object"),
+    (rule(cond("happiness")), "Unknown metric"),
+    (rule(cond("steps", "sideways")), "Unknown comparator"),
+    (rule(cond("steps", "within", 5, "absolute")), "'within' goes only"),
+    (rule(cond("steps", "at_least", 5, "distance_from_baseline")), "'within' goes only"),
+    (rule(cond("steps", "at_least", "lots")), "must be a number"),
+    (rule(cond("steps", "at_least", 0)), "greater than 0"),
+    (rule(cond("steps"), days_required=8, period_days=7), "days_required"),
+    (rule(cond("steps"), period_days=0), "period_days"),
 ])
-def test_invalid_rules_raise(rule, message):
+def test_invalid_rules_raise(bad, message):
     with pytest.raises(RuleError, match=message):
-        parse_rule(rule)
+        parse_rule(bad)
+
+
+def test_within_allows_zero_distance():
+    assert parse_rule(rule(cond("wake_time_min", "within", 0, "distance_from_baseline")))
 
 
 def test_resolve_mode():
-    spec = parse_rule(SLEEP_RULE)
+    spec = parse_rule(SEVEN_TO_NINE)
     assert resolve_mode(spec, None) is RankingMode.COMPLETION
     assert resolve_mode(spec, "improvement") is RankingMode.IMPROVEMENT
-    narrow = parse_rule({**SLEEP_RULE, "ranking": {"allowed": ["completion"]}})
-    with pytest.raises(RuleError, match="isn't allowed"):
-        resolve_mode(narrow, RankingMode.RAW)
+    with pytest.raises(ValueError):
+        resolve_mode(spec, "fastest")

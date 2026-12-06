@@ -11,13 +11,13 @@ from DB.pacts_DB.models import MemberStatus, Pact, PactMember, PactMode, Ranking
 from DB.scores_DB.models import DailyScore, PactStanding
 from DB.users_DB.models import User
 from scoring_engine.run import pact_days, score_all, score_pact
+from scoring_engine.tests.helpers import cond, rule
 from scoring_engine.tiers import assign_tiers, compute_tiers, fitness_scores
 
 START = date(2026, 11, 29)
 END = START + timedelta(days=6)
 AS_OF = date(2026, 12, 2)  # pact half-way through
-SLEEP_RULE = {"metric": "sleep_duration_h", "direction": "at_least", "threshold": 7.5,
-              "ranking": {"allowed": ["completion", "improvement"], "default": "completion"}}
+SLEEP_RULE = rule(cond("sleep_duration_min", "at_least", 450))
 
 
 @pytest.fixture
@@ -66,9 +66,9 @@ def test_pact_days_stop_at_as_of_and_end():
 def test_score_pact_writes_scores_standings_and_baselines(engine):
     with session_scope(engine) as s:
         a, b, gone = add_users(s, 3)
-        history = {d: 6.5 for d in days(START - timedelta(days=7), 7)}
-        add_metric(s, a, "sleep_duration_h", {**history, **{d: 8.0 for d in days(START, 7)}})
-        add_metric(s, b, "sleep_duration_h", {**history, **{d: 6.0 for d in days(START, 7)}})
+        history = {d: 390.0 for d in days(START - timedelta(days=7), 7)}
+        add_metric(s, a, "sleep_duration_min", {**history, **{d: 480.0 for d in days(START, 7)}})
+        add_metric(s, b, "sleep_duration_min", {**history, **{d: 360.0 for d in days(START, 7)}})
         pact_id = make_pact(s, [a, b, gone], left=(gone,))
 
     score_pact(engine, pact_id, AS_OF)
@@ -78,14 +78,14 @@ def test_score_pact_writes_scores_standings_and_baselines(engine):
         baselines = {(r.user_id, r.center) for r in s.exec(select(Baseline))}
     assert n_scores == 2 * 4  # 2 active members x 4 days so far; the leaver isn't scored
     assert standings[a] == (1, 1.0, AS_OF)
-    assert standings[b][0] == 2 and standings[b][1] == pytest.approx(6 / 7.5)
-    assert baselines == {(a, 6.5), (b, 6.5)}
+    assert standings[b][0] == 2 and standings[b][1] == pytest.approx(360 / 450)
+    assert baselines == {(a, 390.0), (b, 390.0)}
 
 
 def test_scoring_twice_overwrites_not_duplicates(engine):
     with session_scope(engine) as s:
         (a,) = add_users(s, 1)
-        add_metric(s, a, "sleep_duration_h", {d: 8.0 for d in days(START, 7)})
+        add_metric(s, a, "sleep_duration_min", {d: 480.0 for d in days(START, 7)})
         pact_id = make_pact(s, [a])
     score_pact(engine, pact_id, AS_OF)
     score_pact(engine, pact_id, AS_OF)
@@ -96,9 +96,9 @@ def test_scoring_twice_overwrites_not_duplicates(engine):
 def test_pact_ranking_mode_overrides_rule_default(engine):
     with session_scope(engine) as s:
         a, b = add_users(s, 2)
-        add_metric(s, a, "sleep_duration_h", {d: 5.0 for d in days(START - timedelta(days=7), 14)}
-                   | {d: 7.0 for d in days(START, 7)})  # big improvement, misses target
-        add_metric(s, b, "sleep_duration_h", {d: 8.0 for d in days(START - timedelta(days=7), 14)})
+        add_metric(s, a, "sleep_duration_min", {d: 300.0 for d in days(START - timedelta(days=7), 14)}
+                   | {d: 420.0 for d in days(START, 7)})  # big improvement, misses target
+        add_metric(s, b, "sleep_duration_min", {d: 480.0 for d in days(START - timedelta(days=7), 14)})
         pact_id = make_pact(s, [a, b], ranking_mode=RankingMode.IMPROVEMENT)
     results = {r.user_id: r for r in score_pact(engine, pact_id, AS_OF)}
     assert results[a].total > results[b].total
@@ -107,18 +107,18 @@ def test_pact_ranking_mode_overrides_rule_default(engine):
 def test_score_all_skips_bad_rules_and_future_pacts(engine):
     with session_scope(engine) as s:
         (a,) = add_users(s, 1)
-        add_metric(s, a, "sleep_duration_h", {d: 8.0 for d in days(START, 7)})
+        add_metric(s, a, "sleep_duration_min", {d: 480.0 for d in days(START, 7)})
         make_pact(s, [a])
-        make_pact(s, [a], rule={"metric": "not_a_metric"})
+        make_pact(s, [a], rule=rule(cond("not_a_metric")))
     assert score_all(engine, AS_OF) == {"scored": 1, "skipped": 1}
     assert score_all(engine, START - timedelta(days=1)) == {"scored": 0, "skipped": 0}
 
 
 def test_fitness_scores_and_tiers():
     per_user = {
-        1: {"steps": [3000] * 7, "resting_hr": [75] * 7},
-        2: {"steps": [9000] * 7, "resting_hr": [60] * 7},
-        3: {"steps": [15000] * 7, "resting_hr": [50] * 7},
+        1: {"steps": [3000] * 7, "resting_hr_bpm": [75] * 7},
+        2: {"steps": [9000] * 7, "resting_hr_bpm": [60] * 7},
+        3: {"steps": [15000] * 7, "resting_hr_bpm": [50] * 7},
         4: {"steps": [15000] * 2},  # too few days: no tier
     }
     scores = fitness_scores(per_user)

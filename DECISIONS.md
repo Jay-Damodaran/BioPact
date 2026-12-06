@@ -61,7 +61,7 @@ conflicts with the notes, this file wins. Add a line when you decide something.
     calories), the same list as the load cap. Off for sleep and steps: SensorBio's
     recovery score is built largely from last night's sleep, so a short night would
     excuse itself. A rule can switch it on explicitly.
-- Not decided / not building unless asked: the medication toggle from the research notes.
+- **No medication toggle** in this prototype (decided by Jay, Dec 5).
 
 ## Scoring details (Jay, Dec 5)
 
@@ -94,6 +94,54 @@ conflicts with the notes, this file wins. Add a line when you decide something.
   isn't stored. `workouts` is stored (including 0) only on worn days.
 - Real data available: 21 of 50 org users, Nov 22 – Dec 5. Too short for the load cap and
   tiers, so the demo adds simulated history (marked `source="simulated"`).
+- **Metric catalogue** (`DB/bioprofiles_DB/metrics.py`) is the list rules may use. It follows
+  what the API can actually give; names match Bilal's catalogue, with units in the name
+  (`sleep_duration_min`, `resting_hr_bpm`, `resting_hrv_ms`). Every metric in Bilal's
+  catalogue can be produced.
+- **API coverage** (checked against the API spec and all 21 users with data, Dec 5):
+  - Workout minutes come from the details inside `/v1/activities` (active time, in seconds).
+    Every recorded activity is kept: exercise totals (`workouts`, `workout_minutes`),
+    sessions and minutes per type (gym, running, cycling, walking, yoga, pickleball),
+    meditation separately (`meditation_sessions`, `meditation_minutes`, not a workout),
+    and `spot_checks`.
+  - **Rule of thumb (Jay):** store every SensorBio measurement whose unit we know, so any
+    goal it can support is possible. Skipped only where the unit is unknown (per-activity
+    form, consistency, score, reps, distance, weight, cadence).
+  - Step distance arrives in km or miles depending on the user; stored as miles.
+  - Sleep also gives average heart rate, SpO2, breathing rate and HRV during sleep (stored, private).
+  - Not used: `/v1/timeseries/activity-normalized` (per-minute activity, undocumented scale,
+    6-hour windows: 4 extra calls per person per day), `/v1/timeseries/biometrics/cm`
+    (empty for everyone; likely needs the SDK's continuous mode), `/v1/insights` (empty).
+- **The mobile SDK** (iOS 18+ / Android 10+ native only) streams live heart rate, HRV, raw PPG
+  and ECG; the SDK key stays on our server and is exchanged at `POST /sdk/v1/token` for a
+  single-use user token. Not needed for the core app; only for a live demo such as the
+  bounce-back duel.
+- Open with Bilal: his catalogue marks `recovery_score` shareable; ours marks it private.
+
+## Goal compiler ↔ scoring engine split (Jay, Dec 5)
+
+Agreed after reviewing Bilal's `bilal/ai-rewards` branch:
+- **Rule format: Bilal's** (`goal_compiler/schema.py`: conditions, absolute / % of normal /
+  distance from normal, `days_required` per `period_days`). `scoring_engine/rule_adapter.py`
+  reads it; nothing else in the scoring engine depends on its shape.
+- **The scoring engine owns all scoring** (as on the whiteboard): checking a day, period
+  totals, ranking and winners. goal_compiler does not score. Bilal's scoring functions in
+  `goal_compiler/rules.py` (`evaluate_day`, `evaluate_period`, `ranking_score`, `places`,
+  the logic in `preview`) are replaced by calls to the scoring engine.
+- **Interfaces the scoring engine provides to goal_compiler:** `preview(rule, user_id, days)`
+  for "test this rule on my past data", plus `get_daily_values`, `get_baselines` and
+  `get_low_recovery_dates`. Calls go one way: goal_compiler → scoring_engine. The scoring
+  engine reads rules from the database and never calls goal_compiler.
+- **Winners:** coupons and friend rewards get the winner from settlement, which reads
+  `PactStanding` (rank 1). They don't compute places themselves.
+- **Missing days and rest days follow Jay's decisions** above (missing = 0 / −1 in
+  improvement; rest days excused, exercise goals only), not "skipped" / "counts as success".
+- **Ranking modes:** completion, improvement and raw. Bilal adds completion on his side.
+- **One rules table:** the `GoalRule` model in `DB/goal_DB/`, with Bilal's extra columns added.
+- **One metric catalogue:** `DB/bioprofiles_DB/metrics.py`. Rules may use only its names.
+- **`recovery_score` is private** (raw value never shown to others; progress and rank are).
+- Bilal's shared-file edits (`configs.py` `DB_PATH`, `ARCHITECTURE.md`, `ROLES.md`) are fine;
+  review them when his branch merges.
 
 ## Open
 

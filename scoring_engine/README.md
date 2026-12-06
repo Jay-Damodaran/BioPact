@@ -24,13 +24,13 @@ from scoring_engine.tiers import compute_tiers
 | `safeguards.py` | Load cap (1.5× usual week) and excused rest days (≤ 33 recovery, max 2 a week) |
 | `daily.py` | Points per day and totals for completion / improvement / raw |
 | `ranking.py` | Rank 1 = first place; ties share a rank; no data ranks last |
-| `tiers.py` | Fitness tiers 1-3 from steps, active minutes, workouts and resting HR |
+| `tiers.py` | Fitness tiers 1-3 from steps, active minutes, workout minutes and resting HR |
 | `run.py`, `store.py` | Reads pacts and metrics, writes `DailyScore`, `PactStanding`, `Baseline`, `UserTier` |
 
 For other modules:
 - **Settlement** reads `PactStanding` (latest `as_of`); `rank == 1` gets the reward.
 - **The app** shows `progress`, `points` and `rank`. Never show another person's `raw_value`
-  unless their consent allows it, and never raw `resting_hr`, `resting_hrv` or `recovery_score`.
+  unless their consent allows it, and never raw `resting_hr_bpm`, `resting_hrv_ms` or `recovery_score`.
 - **Matchmaking** reads `UserTier` (latest `as_of`, domain `fitness`).
 - Pacts are scored by dates (started, and ended no more than 3 days ago), not by status.
   Only complete days are scored (up to yesterday).

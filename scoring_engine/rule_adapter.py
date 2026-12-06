@@ -1,56 +1,71 @@
 """The ONLY code that knows goal_compiler's rule JSON format.
 
-When Bilal's real format lands, rewrite parse_rule (and its tests) and nothing else.
+The format is Bilal's (goal_compiler/schema.py, `Rule`). This module reads it as plain
+JSON and does not import goal_compiler, so the scoring engine never depends on it.
+When the format changes, rewrite parse_rule (and its tests) and nothing else.
 
-Draft format (version 1), proposed by Jay:
-{
-  "version": 1,
-  "measurable": true,
-  "metric": "sleep_duration_h",            # name from the metric catalogue
-  "direction": "at_least",                 # at_least | at_most | consistent
-  "threshold": 8,                          # daily target (consistent: max minutes off usual)
-  "days_per_week": 7,                      # optional, default 7
-  "ranking": {"allowed": ["completion", "improvement", "raw"], "default": "completion"},
-  "cap": 9,                                # optional: values beyond this earn nothing extra
-  "safeguards": {"load_cap": false, "rest_days": true}   # optional
-}
+    {
+      "status": "ok",                         # ok | unsafe_softened are scorable
+      "category": "sleep", "title": "...", "summary": "...", "user_message": "",
+      "conditions": [
+        {"metric": "sleep_duration_min", "comparator": "at_least",
+         "target_kind": "absolute", "target": 420}
+      ],
+      "days_required": 5,
+      "period_days": 7,
+      "rest_day_credit": false
+    }
+
+Engine-side choices (DECISIONS.md), not in the rule:
+- every ranking mode is allowed; the pact picks one, completion by default;
+- the load cap and rest-day excuses apply only to exercise goals, whatever
+  `rest_day_credit` says, because a short night lowers the recovery score.
 """
 import json
 from typing import Any, Optional, Union
 
 from DB.bioprofiles_DB.metrics import CATALOGUE
 from DB.pacts_DB.models import RankingMode
-from scoring_engine.spec import Direction, ScoringSpec
+from scoring_engine.spec import Comparator, Condition, ScoringSpec, TargetKind
 
-# Training-type metrics get the load cap and rest-day excuses by default.
-TRAINING_METRICS = frozenset({"workouts", "step_active_min", "active_calories", "workout_calories"})
+SCORABLE_STATUSES = frozenset({"ok", "unsafe_softened"})
+TRAINING_METRICS = frozenset({
+    "workouts", "workout_minutes", "step_active_min", "active_calories", "workout_calories",
+    "gym_sessions", "gym_minutes", "running_sessions", "running_minutes", "cycling_sessions",
+    "cycling_minutes", "walking_sessions", "walking_minutes", "yoga_sessions", "yoga_minutes",
+    "pickleball_sessions", "pickleball_minutes",
+})
 
 
 class RuleError(ValueError):
     """The rule can't be scored. The message is safe to show to users."""
 
 
-def _number(value: Any, field: str, positive: bool = True) -> Optional[float]:
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise RuleError(f"Rule field '{field}' must be a number.")
-    if positive and value <= 0:
-        raise RuleError(f"Rule field '{field}' must be greater than 0.")
-    return float(value)
-
-
-def _modes(ranking: dict[str, Any], has_threshold: bool) -> tuple[tuple[RankingMode, ...], RankingMode]:
+def _condition(raw: Any) -> Condition:
+    if not isinstance(raw, dict):
+        raise RuleError("Each condition must be an object.")
+    metric = raw.get("metric")
+    if metric not in CATALOGUE:
+        raise RuleError(f"Unknown metric '{metric}'.")
     try:
-        allowed = tuple(RankingMode(m) for m in ranking.get("allowed") or ["completion"])
-        default = RankingMode(ranking.get("default") or allowed[0])
+        comparator = Comparator(raw.get("comparator"))
+        kind = TargetKind(raw.get("target_kind"))
     except ValueError as exc:
-        raise RuleError("Unknown ranking mode in rule.") from exc
-    if not has_threshold:  # completion needs a target to complete
-        allowed = tuple(m for m in allowed if m is not RankingMode.COMPLETION)
-    if not allowed or default not in allowed:
-        raise RuleError("Rule's default ranking mode isn't one it allows.")
-    return allowed, default
+        raise RuleError("Unknown comparator or target kind in rule.") from exc
+    if (comparator is Comparator.WITHIN) != (kind is TargetKind.DISTANCE_FROM_BASELINE):
+        raise RuleError("'within' goes only with 'distance_from_baseline'.")
+    target = raw.get("target")
+    if isinstance(target, bool) or not isinstance(target, (int, float)):
+        raise RuleError("Condition 'target' must be a number.")
+    if target < 0 or (target == 0 and kind is not TargetKind.DISTANCE_FROM_BASELINE):
+        raise RuleError("Condition 'target' must be greater than 0.")
+    return Condition(metric, comparator, kind, float(target))
+
+
+def _whole(value: Any, field: str, low: int, high: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise RuleError(f"Rule '{field}' must be a whole number from {low} to {high}.")
+    return value
 
 
 def parse_rule(raw: Union[str, dict[str, Any]]) -> ScoringSpec:
@@ -61,43 +76,28 @@ def parse_rule(raw: Union[str, dict[str, Any]]) -> ScoringSpec:
         raise RuleError("Rule is not valid JSON.") from exc
     if not isinstance(rule, dict):
         raise RuleError("Rule must be a JSON object.")
-    if rule.get("measurable") is False:
-        raise RuleError("SensorBio can't measure this goal.")
+    if rule.get("status") not in SCORABLE_STATUSES:
+        raise RuleError("This goal can't be tracked.")
+    conditions = rule.get("conditions")
+    if not isinstance(conditions, list) or not conditions:
+        raise RuleError("Rule has no conditions.")
 
-    metric = rule.get("metric")
-    if metric not in CATALOGUE:
-        raise RuleError(f"Unknown metric '{metric}'.")
-    try:
-        direction = Direction(rule.get("direction", "at_least"))
-    except ValueError as exc:
-        raise RuleError("Rule 'direction' must be at_least, at_most or consistent.") from exc
-
-    threshold = _number(rule.get("threshold"), "threshold")
-    days_per_week = rule.get("days_per_week", 7)
-    if not isinstance(days_per_week, int) or isinstance(days_per_week, bool) or not 1 <= days_per_week <= 7:
-        raise RuleError("Rule 'days_per_week' must be a whole number from 1 to 7.")
-    if days_per_week < 7 and threshold is None:
-        raise RuleError("A days-per-week goal needs a 'threshold'.")
-
-    allowed, default = _modes(rule.get("ranking") or {}, threshold is not None)
-    safeguards = rule.get("safeguards") or {}
+    parsed = tuple(_condition(c) for c in conditions)
+    period_days = _whole(rule.get("period_days"), "period_days", 1, 31)
+    days_required = _whole(rule.get("days_required"), "days_required", 1, period_days)
+    primary = parsed[0]
+    is_exercise = primary.metric in TRAINING_METRICS
     return ScoringSpec(
-        metric=metric,
-        direction=direction,
-        threshold=threshold,
-        days_per_week=days_per_week,
-        allowed_modes=allowed,
-        default_mode=default,
-        cap=_number(rule.get("cap"), "cap"),
-        load_cap=bool(safeguards.get("load_cap", metric in TRAINING_METRICS)),
-        # Rest-day excuses only suit exercise: for sleep, a short night lowers the
-        # recovery score and would excuse itself.
-        rest_days=bool(safeguards.get("rest_days", metric in TRAINING_METRICS)),
+        conditions=parsed,
+        days_required=days_required,
+        period_days=period_days,
+        load_cap=is_exercise and primary.comparator is Comparator.AT_LEAST,
+        rest_days=is_exercise and bool(rule.get("rest_day_credit")),
     )
 
 
 def resolve_mode(spec: ScoringSpec, pact_mode: Optional[Union[RankingMode, str]]) -> RankingMode:
-    """The pact's chosen ranking mode, or the rule's default when the pact has none."""
+    """The pact's chosen ranking mode, or the default when the pact has none."""
     if pact_mode is None:
         return spec.default_mode
     mode = RankingMode(pact_mode)

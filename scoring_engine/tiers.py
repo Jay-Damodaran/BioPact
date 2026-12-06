@@ -32,8 +32,8 @@ class Signal:
 SIGNALS = (
     Signal("steps", statistics.median),
     Signal("step_active_min", statistics.median),
-    Signal("workouts", statistics.fmean),  # mostly 0s, so a median would hide them
-    Signal("resting_hr", statistics.median, higher_is_fitter=False),
+    Signal("workout_minutes", statistics.fmean),  # mostly 0s, so a median would hide them
+    Signal("resting_hr_bpm", statistics.median, higher_is_fitter=False),
 )
 
 

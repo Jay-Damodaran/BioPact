@@ -10,6 +10,7 @@ Mount in the main app with:  app.include_router(goal_compiler.routes.router)
     POST /goals/{rule_id}/approve
     POST /goals/{rule_id}/reject    {"reason": "..."}
     POST /goals/{rule_id}/preview   {"days": 14, "mode": null} -> scoring_engine.preview (signed-in user's own data)
+                                    plus "eligibility_problems": messages from check_eligibility ([] = fine)
     POST /goals/debrief             DebriefFacts -> {"debrief": DebriefText, "source": "ai" | "template"}
 
 Who is signed in: the X-User-Id header (our User.id) for now. When login_consent has a real
@@ -105,14 +106,18 @@ def reject_goal(rule_id: int, body: RejectRequest):
 @router.post("/{rule_id}/preview")
 def preview_goal(rule_id: int, body: PreviewRequest, user_id: int = Depends(current_user)):
     """'Test this rule on my past data', scored by the scoring engine exactly as a pact would be.
-    Only the signed-in user's own data."""
+    Only the signed-in user's own data. eligibility_problems says up front if the goal won't
+    work for this person (for example no normal yet for a "% of normal" goal)."""
     row = store.get_row(rule_id)
     if row is None:
         raise HTTPException(status_code=404, detail="No such goal.")
     if not row.measurable:
         raise HTTPException(status_code=422, detail="This goal can't be tracked, so there is nothing to test.")
     try:
-        return scoring.preview(row.rule_json, user_id, body.days, body.mode, engine=store.get_engine())
+        engine = store.get_engine()
+        result = scoring.preview(row.rule_json, user_id, body.days, body.mode, engine=engine)
+        result["eligibility_problems"] = scoring.check_eligibility(row.rule_json, user_id, engine=engine)
+        return result
     except (RuleError, ValueError) as e:
         raise HTTPException(status_code=422, detail=str(e))
 

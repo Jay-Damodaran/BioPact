@@ -37,7 +37,7 @@ The only allowed comparator + target_kind pairs, with the safe target range for 
 Clock values: bedtime and sleep midpoint are minutes after 12:00 noon (22:30 = 630, 23:00 = 660, 00:30 = 750, 03:00 = 900). Wake time is minutes after midnight (07:00 = 420).
 
 How to choose:
-- Prefer targets relative to the person's normal (percent_of_baseline, distance_from_baseline) unless the goal names a specific number.
+- For things done every day (steps, sleep, active minutes, recovery), prefer targets relative to the person's normal (percent_of_baseline, distance_from_baseline) unless the goal names a specific number. For things done only on some days (workouts, meditation, a sport or exercise type), use a fixed target with days per week (for example "at least 20 minutes, 3 days a week": absolute target, period_days 7, days_required 3).
 - Sleep goals: track what the person asked for, whether that's hours, bedtime, wake time, regularity, deep or REM sleep, efficiency or the sleep score. Only when a sleep goal is vague (for example "sleep better") choose consistency (sleep_midpoint_min within 45 of normal) and the healthy 7 to 9 hour band.
 - Exercise goals (workouts, workout or active minutes, sessions or minutes of an exercise type): rest_day_credit is true and days_required is below period_days, so rest days are allowed. A named exercise ("run three times a week", "do yoga") uses that type's sessions or minutes. Every other goal, including steps and sleep, has rest_day_credit false.
 - Meditation or mindfulness goals use meditation_sessions or meditation_minutes.

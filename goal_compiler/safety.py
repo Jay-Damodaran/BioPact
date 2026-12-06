@@ -22,6 +22,8 @@ from goal_compiler.schema import Rule
 from scoring_engine.rule_adapter import TRAINING_METRICS  # exercise goals: rest days excused
 
 # metric -> {(comparator, target_kind): (lowest allowed target, highest allowed target)}
+# No percent_of_baseline for things done only on some days (workouts, meditation, an exercise
+# type): a normal is the median day, which is 0 for most people, so "% of normal" means nothing.
 LIMITS: Dict[str, Dict[Tuple[str, str], Tuple[float, float]]] = {
     "sleep_duration_min": {
         ("at_least", "absolute"): (360, 540),  # at least 6 h .. 9 h
@@ -83,19 +85,17 @@ LIMITS: Dict[str, Dict[Tuple[str, str], Tuple[float, float]]] = {
     },
     "workout_minutes": {
         ("at_least", "absolute"): (5, 120),
-        ("at_least", "percent_of_baseline"): (80, 150),
         ("at_most", "absolute"): (30, 240),  # an overtraining cap is allowed
     },
     **{f"{kind}_sessions": {("at_least", "absolute"): (1, 2)}
        for kind in ("gym", "running", "cycling", "walking", "yoga", "pickleball")},
-    **{f"{kind}_minutes": {("at_least", "absolute"): (5, 120), ("at_least", "percent_of_baseline"): (80, 150)}
+    **{f"{kind}_minutes": {("at_least", "absolute"): (5, 120)}
        for kind in ("gym", "running", "cycling", "walking", "yoga", "pickleball")},
     "meditation_sessions": {
         ("at_least", "absolute"): (1, 3),
     },
     "meditation_minutes": {
         ("at_least", "absolute"): (3, 60),
-        ("at_least", "percent_of_baseline"): (90, 150),
     },
     "activity_score": {
         ("at_least", "absolute"): (30, 95),

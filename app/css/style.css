@@ -179,3 +179,22 @@ input.code { text-transform: uppercase; letter-spacing: .3em; font-size: 1.4rem;
 .report-btn { background: none; border: none; padding: 2px 4px; font: inherit; font-size: .8rem; color: var(--muted);
   text-decoration: underline; cursor: pointer; }
 .badge.review { margin-left: 6px; font-size: .65rem; vertical-align: middle; }
+
+/* Season replay */
+.replay-link { display: flex; align-items: center; gap: 12px; margin: 16px 0 4px; }
+.replay-link span span { display: block; }
+.replay-icon { font-size: 1.6rem; }
+.replay-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; }
+.replay-col .tag { margin: 0; }
+.replay-winner { display: flex; gap: 8px; align-items: center; background: var(--gold-soft); color: var(--ink);
+  border-radius: 12px; padding: 10px 12px; }
+.replay-list { list-style: none; margin: 0; padding: 0; }
+.replay-list li { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: center;
+  padding: 8px 0; border-top: 1px solid var(--line); }
+.replay-list li:first-child { border-top: none; }
+.replay-name { font-weight: 600; }
+a.chip { text-decoration: none; color: inherit; }
+.replay-link { text-decoration: none; color: inherit; }
+.chip.on { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.eyebrow { font-size: .75rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 4px; }
+.tag { font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--brand); }

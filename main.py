@@ -29,6 +29,7 @@ OPTIONAL_ROUTERS = [
     ("user_defined_rewards.routes", None, None),
     ("fair_play.routes", None, None),  # Jay: reports, under-review badges
     ("data_sync.routes", None, None),  # Jay: "Sync now"
+    ("scoring_engine.routes", None, None),  # Jay: season replay
 ]
 
 

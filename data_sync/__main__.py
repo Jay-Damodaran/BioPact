@@ -19,8 +19,7 @@ def main() -> None:
         parser.error("--days and --refetch-days must be at least 1")
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    # httpx logs full request URLs, which contain SensorBio user IDs.
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    # httpx URL logging (contains SensorBio user IDs) is silenced in data_sync.client.
     engine = get_engine()
     init_db(engine)
     with SensorBioClient.from_configs() as client:

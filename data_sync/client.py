@@ -15,6 +15,10 @@ import httpx
 import configs
 
 log = logging.getLogger(__name__)
+# httpx/httpcore log full request URLs, which contain SensorBio user IDs. Silenced here so
+# every entry point (CLI, server, tests) is covered, not just `python -m data_sync`.
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 MAX_ACTIVITY_PAGES = 50  # safety stop for pagination

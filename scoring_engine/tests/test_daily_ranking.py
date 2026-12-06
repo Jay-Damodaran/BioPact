@@ -162,3 +162,12 @@ def test_cap_never_below_a_relative_target():
     history = {d: 20000.0 for d in HISTORY_DAYS}  # target 30000 > cap
     result = score(goal, RankingMode.COMPLETION, {d: 30000.0 for d in WEEK}, history)
     assert result.total == 1.0 and not any(r.capped for r in result.days)
+
+
+def test_load_cap_off_in_completion_and_never_blocks_the_goal():
+    training = spec(at_least("workouts", 1), days_required=4, load_cap=True)
+    hist = {START - timedelta(days=i): (1.0 if i % 7 in (1, 4) else 0.0) for i in range(1, 29)}  # 2 a week
+    four = {d: (1.0 if i in (0, 2, 4, 6) else 0.0) for i, d in enumerate(WEEK)}
+    assert score(training, RankingMode.COMPLETION, four, hist).total == 1.0
+    assert not any(r.capped for r in score(training, RankingMode.RAW, four, hist).days)
+    assert any(r.capped for r in score(training, RankingMode.RAW, {d: 2.0 for d in WEEK}, hist).days)

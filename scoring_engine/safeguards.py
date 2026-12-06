@@ -16,11 +16,14 @@ LOW_RECOVERY_SCORE = 33  # SensorBio recovery score (0-100) at or below this = l
 MAX_EXCUSED_PER_WEEK = 2
 
 
-def load_capped_value(day: date, value: float, load_history: Mapping[date, float]) -> float:
+def load_capped_value(day: date, value: float, load_history: Mapping[date, float],
+                      goal_week: float = 0.0) -> float:
     """How much of `value` counts, so the last 7 days stay within 1.5x the usual week.
 
     `load_history` holds the person's actual (uncapped) daily load, before and during
     the pact. The usual week is the average over the previous 28 days with data.
+    `goal_week` is what the goal asks for in a week: the cap never allows less than that,
+    so it only stops training beyond the goal.
     """
     chronic_days = [load_history[d] for d in
                     (day - timedelta(days=i) for i in range(1, CHRONIC_DAYS + 1)) if d in load_history]
@@ -30,7 +33,7 @@ def load_capped_value(day: date, value: float, load_history: Mapping[date, float
     if usual_week <= 0:
         return value  # starting from nothing: don't block a beginner
     last_six_days = sum(load_history.get(day - timedelta(days=i), 0.0) for i in range(1, ACUTE_DAYS))
-    allowed_today = max(0.0, ACWR_LIMIT * usual_week - last_six_days)
+    allowed_today = max(0.0, max(ACWR_LIMIT * usual_week, goal_week) - last_six_days)
     return min(value, allowed_today)
 
 

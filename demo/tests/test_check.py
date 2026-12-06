@@ -23,4 +23,4 @@ def test_check_reports_names_pacts_and_who_won(monkeypatch):
     seed_pacts.seed_pacts(eng, ANCHOR)
     out = "\n".join(check.report(eng))
     assert "shown as 'Participant N'" in out and "Demo people: 6 of 6" in out
-    assert "Log in as '" in out and out.endswith("READY")
+    assert "log in as maya@demo.biopact" in out and out.endswith("READY")

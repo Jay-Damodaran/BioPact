@@ -33,8 +33,7 @@ Open **http://127.0.0.1:8000** in the browser. (Git Bash works too: use `.venv/S
     the two seed commands above.
   - a database you synced yourself from SensorBio shows **real names**.
   - The Season replay screen always shows "Participant N", whatever the database.
-- **Who to log in as to show a won pact** (step 6 below). It is a real participant, so the
-  name depends on the database.
+- **Who to log in as to show a won pact** (step 6 below): `maya@demo.biopact`.
 
 If there is no data at all, the real participants need a sync first:
 `.venv\Scripts\python -m data_sync --days 14` (needs the SensorBio key; takes a few minutes).
@@ -42,11 +41,14 @@ If there is no data at all, the real participants need a sync first:
 ## 2. The demo, click by click (about 5 minutes)
 
 Every screen starts from the **Pacts** tab (bottom bar, or the BioPact logo).
-**To switch person:** click **Log out** (top right), then pick the next name under
-**"Who are you?"** on the login screen. That list has everyone, demo people and real participants.
+**Logging in:** only the six demo people can log in (real participants are in the pacts but
+have no account). Email **`<name>@demo.biopact`**, password **`biopact-demo`** for all six:
+`maya`, `leo`, `sam`, `priya`, `jordan`, `alex`. The login screen lists them under 🧪 *Demo accounts*.
+**To switch person:** click **Log out** (top right), then log in with the next email.
+(5 wrong passwords in a row lock that email for 15 minutes, so type carefully.)
 
-### Step 1. The problem: Season replay (log in as anyone, e.g. Maya)
-1. Click **Maya (demo)**.
+### Step 1. The problem: Season replay (log in as Maya)
+1. Log in as **`maya@demo.biopact`** / **`biopact-demo`**.
 2. On her Pacts screen, click the **🔁 Season replay** card.
 3. **Say:** "This is real data from people in this room over the last week, ranked three ways.
    **Raw numbers** crowns whoever is already fittest. **% of the goal** gives a pile of ties.
@@ -68,7 +70,7 @@ Every screen starts from the **Pacts** tab (bottom bar, or the BioPact logo).
    impossible values, sudden spikes, or two people sharing one wristband."
 
 ### Step 4. Overtraining can't win: the gym race (log in as Sam)
-1. Switch person: **Sam (demo)**. Click **Three workouts a week**.
+1. **Log out**, log in as **`sam@demo.biopact`**. Click **Three workouts a week**.
 2. This one is a head-to-head race, so totals are shown. Leo 1st, Alex 2nd, **Sam last with 0**.
 3. **Say:** "Sam logged by far the most workouts, and he scores zero. He doubled his training
    in two weeks. Sudden jumps like that raise injury risk, so training above 1.5x his usual
@@ -79,18 +81,20 @@ Every screen starts from the **Pacts** tab (bottom bar, or the BioPact logo).
    excused: they don't count against him, but resting can't win either."
 
 ### Step 5. Sleep and solo (log in as Priya)
-1. Switch person: **Priya (demo)**. Click **Seven to nine hours**: Priya is 1st.
+1. **Log out**, log in as **`priya@demo.biopact`**. Click **Seven to nine hours**: Priya is 1st.
    **Say:** "It's a range: eleven hours doesn't beat eight."
 2. Back to **Pacts**, click **Meditate most days**: a solo pact, Priya at 100%.
 
-### Step 6. Winning and rewards (log in as the winner `demo.check` named)
-1. Switch to the person `demo.check` printed ("Log in as ...").
-2. Under *Finished*, click **Beat your normal steps**: **🏆 You won!**
+### Step 6. Winning and rewards (log in as Maya again)
+1. **Log out**, log in as **`maya@demo.biopact`**.
+2. Under *Finished*, click the **Beat your normal steps** card with the gold **You won!**
+   badge: **🏆 You won!** (If there is a second finished steps pact without the badge, that is
+   an older demo pact won by a real participant: skip it.)
 3. Click **Open my reward** (or the **Rewards** tab), then **Open it** to reveal the coupon.
 4. **Say:** "The sponsor pays for rewards, and the winner is whoever improved most, not
    whoever was fittest to begin with."
 
-### Step 7 (optional). Make a new pact live (log in as anyone)
+### Step 7 (optional). Make a new pact live (any demo account)
 1. Click the **New** tab.
 2. Type a goal in your own words, e.g. *"I want to go to bed at the same time every night"*,
    and click **Check my goal**. (Needs the Anthropic key in `.env`. Without it, pick one of
@@ -123,8 +127,8 @@ Every screen starts from the **Pacts** tab (bottom bar, or the BioPact logo).
 | Seven to nine hours | % of goal | Jordan, Priya, Alex + 3 real | a range goal |
 | Three workouts a week | race (raw) | Sam, Alex, Leo | the overtraining cap, excused rest days |
 | Meditate most days | % of goal (solo) | Priya | a solo pact |
-| Beat your normal steps (finished) | beat your normal | Leo, Maya + 3 real | winner, reward, coupon |
+| Beat your normal steps (finished) | beat your normal | Maya, Leo, Jordan, Alex | Maya won: reward, coupon |
 
-Who sees which pacts: **Maya** 1 + finished; **Leo** 1, race + finished; **Sam** race;
-**Priya** sleep + meditation; **Alex** sleep + race; **Jordan** sleep.
+Who sees which pacts: **Maya** steps + finished (won); **Leo** steps, race + finished;
+**Sam** race; **Priya** sleep + meditation; **Alex** sleep, race + finished; **Jordan** sleep + finished.
 Raw ranking shows totals, so only the all-demo race uses it.

@@ -54,8 +54,10 @@ PLANS = (
              start=-13, length=14, demo_members=("sam", "alex", "leo")),
     PactPlan("priya-meditation", "Meditate most days", PactMode.SOLO, RankingMode.COMPLETION,
              start=-6, length=10, demo_members=("priya",)),
-    PactPlan("last-week-steps", "Beat your normal steps", PactMode.FRIENDS, RankingMode.IMPROVEMENT,
-             start=-8, length=7, demo_members=("leo", "maya"), real_members=3, settle=True),
+    # Demo people only, so the winner (Maya) can log in and open her reward: real
+    # participants have no login.
+    PactPlan("maya-won-steps", "Beat your normal steps", PactMode.FRIENDS, RankingMode.IMPROVEMENT,
+             start=-8, length=7, demo_members=("maya", "leo", "jordan", "alex"), settle=True),
 )
 
 

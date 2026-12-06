@@ -25,14 +25,16 @@ def _real_users(session: Session) -> list[User]:
             if not u.sensorbio_user_id.startswith(DEMO_PREFIX)]
 
 
-def _winner_of_finished_pact(session: Session) -> Optional[str]:
-    pact = session.exec(select(Pact).where(Pact.status == PactStatus.ENDED).order_by(Pact.id)).first()
-    if pact is None:
-        return None
-    row = session.exec(select(PactStanding).where(PactStanding.pact_id == pact.id, PactStanding.rank == 1)
-                       .order_by(PactStanding.as_of.desc())).first()
-    user = session.get(User, row.user_id) if row else None
-    return user.display_name if user else None
+def _winner_who_can_log_in(session: Session) -> Optional[str]:
+    """Login email of a demo person who won a finished pact (real participants have no login)."""
+    for pact in session.exec(select(Pact).where(Pact.status == PactStatus.ENDED).order_by(Pact.id.desc())):
+        newest = session.exec(select(func.max(PactStanding.as_of)).where(PactStanding.pact_id == pact.id)).one()
+        for row in session.exec(select(PactStanding).where(PactStanding.pact_id == pact.id,
+                                                           PactStanding.as_of == newest, PactStanding.rank == 1)):
+            user = session.get(User, row.user_id)
+            if user and (user.sensorbio_user_id or "").startswith(DEMO_PREFIX):
+                return f"{user.sensorbio_user_id[len(DEMO_PREFIX):]}@demo.biopact"
+    return None
 
 
 def report(engine) -> list[str]:
@@ -50,10 +52,10 @@ def report(engine) -> list[str]:
         lines.append(f"Demo people: {len(demo)} of 6" + ("" if len(demo) == 6 else "  <- run: python -m data_sync.seed"))
         pacts = session.exec(select(Pact).order_by(Pact.id)).all()
         lines.append(f"Pacts: {len(pacts)}" + ("" if len(pacts) >= len(PLANS) else "  <- run: python -m demo.seed_pacts"))
-        winner = _winner_of_finished_pact(session)
-        if winner:
-            lines.append(f"Log in as '{winner}' to show a won pact and its reward.")
-        ready = configs.DEMO_MODE and len(demo) == 6 and len(pacts) >= len(PLANS) and real
+        winner = _winner_who_can_log_in(session)
+        lines.append(f"Won pact + reward: log in as {winner} (password biopact-demo)" if winner
+                     else "No demo person has won a finished pact  <- run: python -m demo.seed_pacts")
+        ready = configs.DEMO_MODE and len(demo) == 6 and len(pacts) >= len(PLANS) and real and winner
         lines.append("READY" if ready else "NOT READY: fix the lines marked <-")
     return lines
 

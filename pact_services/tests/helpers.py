@@ -29,7 +29,9 @@ def rule_json(metric="step_distance_mi", comparator="at_least", target_kind="abs
 
 
 def add_rule(session, text="Walk more than my normal", measurable=True, approved=True,
-             rule="{}") -> int:
+             rule=None) -> int:
+    """A goal row. The default rule is valid, so goal_compiler's get_rule accepts it too."""
+    rule = rule if rule is not None else rule_json()
     rule = GoalRule(goal_text=text, normalized_text=text.lower(), rule_json=rule,
                     measurable=measurable, user_approved=approved)
     session.add(rule)

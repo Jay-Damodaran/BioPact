@@ -79,7 +79,7 @@ def get_rule_info(session: Session, rule_id: int) -> Optional[RuleInfo]:
     """What a pact needs to know about its goal rule. None if the rule does not exist."""
     gc = _goal_service()
     if gc is not None:
-        rule = gc.get_rule(rule_id)
+        rule = gc.get_rule(rule_id, session=session)  # same transaction: sees unsaved rows
         if rule is None:
             return None
         metric, lower = _primary(rule.model_dump() if hasattr(rule, "model_dump") else None)
@@ -179,12 +179,15 @@ def days_excused(session: Session, pact_id: int, user_id: int) -> int:
     return session.exec(stmt).one()
 
 
-def issue_sponsor_coupons(pact_id: int, category: Optional[str], reward_choice: str,
+def issue_sponsor_coupons(session: Session, pact_id: int, category: Optional[str], reward_choice: str,
                           offer_id: Optional[int], winners: list[tuple[int, int]]) -> list[dict]:
     """Hand first place to coupon_catalog. winners = [(user_id, days_with_data)].
 
     Returns the wallet entries Bilal's code created, or [] when coupon_catalog isn't merged.
     Safe to call twice (Bilal's issue_rewards is idempotent).
+
+    Passes settlement's session so Bilal's writes join its transaction. With a separate
+    connection, SQLite waits on settlement's open write and fails with "database is locked".
     """
     try:
         from coupon_catalog.reward_rules import PactOutcome, Winner  # Bilal
@@ -195,10 +198,10 @@ def issue_sponsor_coupons(pact_id: int, category: Optional[str], reward_choice: 
         pact_id=str(pact_id), category=category or "movement",
         reward_choice=reward_choice, offer_id=offer_id,
         winners=[Winner(user_id=str(u), days_with_data=d) for u, d in winners],
-    ))
+    ), session=session)
 
 
-def resolve_friend_rewards(pact_id: int, standings: list[dict]) -> list[dict]:
+def resolve_friend_rewards(session: Session, pact_id: int, standings: list[dict]) -> list[dict]:
     """Hand the final places to user_defined_rewards. standings = [{user_id, place, met_goal, team_won}].
 
     Bilal's MemberStanding calls the field `beat_normal`; it means "met the goal on enough
@@ -211,7 +214,7 @@ def resolve_friend_rewards(pact_id: int, standings: list[dict]) -> list[dict]:
         MemberStanding(user_id=str(s["user_id"]), place=s["place"],
                        beat_normal=s["met_goal"], team_won=s["team_won"])
         for s in standings
-    ])
+    ], session=session)  # same transaction as settlement (see issue_sponsor_coupons)
     return [o.model_dump() if hasattr(o, "model_dump") else dict(o) for o in outcomes]
 
 

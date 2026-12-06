@@ -85,11 +85,11 @@ def settle(session: Session, pact_id: int) -> dict:
                 friend_reward_id=pact.reward_friend_id))
 
     coupons = integrations.issue_sponsor_coupons(
-        pact_id, rule.category if rule else None,
+        session, pact_id, rule.category if rule else None,
         reward_choice="chosen" if pact.reward_coupon_id else "surprise",
         offer_id=pact.reward_coupon_id,
         winners=[(m, integrations.days_with_data(session, pact_id, m)) for m in winners])
-    friend_rewards = integrations.resolve_friend_rewards(pact_id, [
+    friend_rewards = integrations.resolve_friend_rewards(session, pact_id, [
         {"user_id": m, "place": place[m], "met_goal": met[m], "team_won": bool(team_won)}
         for m in place
     ])

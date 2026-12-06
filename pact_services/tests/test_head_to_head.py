@@ -24,7 +24,7 @@ def test_rule_info_reads_the_metric_through_the_scoring_engine():
         info = integrations.get_rule_info(s, add_rule(s, rule=rule_json()))
         assert (info.metric, info.unit_label, info.private) == ("step_distance_mi", "mi", False)
         # A rule the scoring engine can't read is still usable; it just has no metric.
-        assert integrations.get_rule_info(s, add_rule(s)).metric is None
+        assert integrations.get_rule_info(s, add_rule(s, rule="{}")).metric is None
 
 
 def test_joining_a_race_means_agreeing_to_share_your_totals():

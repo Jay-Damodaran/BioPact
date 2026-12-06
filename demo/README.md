@@ -28,7 +28,9 @@ pact of real participants only, scored on the last week of real data, with a rea
 Claiming changes nothing for anyone else. A pact that has already finished can't take new
 members, so anyone who claims later won't be in it.
 
-Open **http://127.0.0.1:8000** in the browser. (Git Bash works too: use `.venv/Scripts/python`.)
+Open **http://127.0.0.1:8000** in the browser. (Git Bash works for the other commands: use
+`.venv/Scripts/python`. Run `demo.claim_account` in PowerShell: its hidden password prompt
+can hang in Git Bash.)
 
 `demo.check` also tells you:
 - **Which database the app is reading** (`Database: ...`). Everything you see comes from that

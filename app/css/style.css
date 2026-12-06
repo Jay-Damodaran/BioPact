@@ -83,7 +83,7 @@ a.card:active { transform: scale(.99); }
 
 /* Forms */
 label.field { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
-input[type="text"], input[type="number"], select, textarea {
+input[type="text"], input[type="email"], input[type="password"], input[type="number"], select, textarea {
   width: 100%; font: inherit; font-size: 1rem; padding: 12px 14px; border: 1.5px solid var(--line);
   border-radius: 12px; background: var(--card); color: var(--ink);
 }

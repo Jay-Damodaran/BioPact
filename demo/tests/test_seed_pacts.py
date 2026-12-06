@@ -33,7 +33,7 @@ def test_creates_every_pact_once_and_scores_them(engine):
     assert all(o.pact_id for o in first), [o.note for o in first]
     again = demo.seed_pacts(engine, ANCHOR)
     assert [o.pact_id for o in again] == [o.pact_id for o in first]
-    assert all(o.note == "already there" for o in again if o.key != "last-week-steps")
+    assert all(o.note == "already there" for o in again if o.key != "maya-won-steps")
     with session_scope(engine) as s:
         pacts = s.exec(select(Pact)).all()
         assert len(pacts) == len(demo.PLANS)
@@ -59,4 +59,6 @@ def test_without_demo_people_it_explains_instead_of_failing():
     eng = get_engine(IN_MEMORY)
     init_db(eng)
     outcomes = demo.seed_pacts(eng, ANCHOR)
-    assert all(o.pact_id is None and "data_sync.seed" in o.note for o in outcomes)
+    assert all(o.pact_id is None for o in outcomes)
+    assert all("data_sync.seed" in o.note for o in outcomes if o.key != "real-week-steps")
+    assert "not enough real participants" in outcomes[-1].note

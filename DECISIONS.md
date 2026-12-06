@@ -211,11 +211,35 @@ How `bilal/ai-rewards` was changed to fit the split above:
   the hackathon's form), knowing teams would build with it. Their consent records in the
   app are created on that basis, with raw-number sharing off: other members see progress
   and rank, not step counts or hours.
+- **Real logins for real participants (Dec 6):** a participant at the hackathon can claim
+  their own record with their own email and password (`python -m demo.claim_account`). There
+  is no shared password for real people. Claimed people go first into a real-only finished
+  pact (real data, real winner), so the demo shows real people and a real result.
 - **Names:** replay output and the demo database use "Participant N"; demo people keep
   their demo names. Switching to real names needs everyone's OK to be shown by name.
 - **Season replay** (`scoring_engine/replay.py`, `GET /replay`) ranks everyone's real days
   on preset goals under all three modes. Read-only. On Nov 29 - Dec 4, raw steps and
   improvement crown different winners (sleep too). Demo people are left out by default.
+
+## Leagues: promotion and relegation (Jay, Dec 5)
+
+- Data places a person in a fitness tier once (`tiers.compute_tiers`). After that, matched
+  fitness pacts move them (`scoring_engine/league.py`), like Duolingo leagues.
+- First place (ties included) goes up one tier. Last place goes down one, but only in
+  groups of 3+ people with data, so nobody is stuck as the weakest member everywhere.
+- Only ended **matched** pacts with a **fitness** goal (steps, activity, workouts) count,
+  once they are scored to the last day. Members with no data in the pact don't move.
+- Each move is a `TierMove` row (one per person and pact), so a pact never moves anyone
+  twice. People with a move are no longer re-placed by data. Runs in every refresh.
+
+## Next step: a better "normal" for some-days activities (Jay, Dec 5)
+
+- A normal is the median day, so for workouts and meditation it is 0 for anyone doing them
+  fewer than 4 days a week (real data: 1 of 21 people has a workout normal above 0). For the
+  demo, "% of normal" is blocked for these metrics (goal_compiler) and they use fixed
+  targets with days per week; check_eligibility still blocks anyone without a usable normal.
+- **Next step:** measure these normals as a weekly total, or the median of active days, so
+  "% of normal" works for anyone who has done the activity. Then lift the blanket block.
 
 ## Open
 

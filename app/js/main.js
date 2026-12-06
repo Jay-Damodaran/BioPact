@@ -122,36 +122,49 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
 
 // --- Login and consent ---------------------------------------------------------
 
-async function screenLogin() {
-  let demoUsers = [];
-  try { demoUsers = await api.get("/auth/demo-users"); } catch (e) { /* not in demo mode */ }
+async function screenLogin(params) {
+  const signingUp = params && params.get("new") === "1";
+  let demo = null;
+  try { demo = await api.get("/auth/demo-accounts"); } catch (e) { /* not in demo mode */ }
   render(`
     <div class="welcome">
       <div class="logo">Bio<span>Pact</span></div>
       <p class="muted">Make a pact with your friends. Your wristband keeps score, and everyone competes against their own normal.</p>
     </div>
-    ${demoUsers.length ? `
-      <div class="card stack">
-        <h2>Who are you?</h2>
-        <div class="chips">${demoUsers.map(u => `<button class="chip" data-user="${u.id}">${esc(u.display_name)}</button>`).join("")}</div>
-      </div>
-      <p class="section-title">Or start fresh</p>` : ""}
-    <form class="card stack" id="signup">
-      <div>
+    <form class="card stack" id="auth">
+      <h2>${signingUp ? "Create your account" : "Log in"}</h2>
+      ${signingUp ? `<div>
         <label class="field" for="name">Your name</label>
         <input id="name" type="text" maxlength="40" autocomplete="nickname" placeholder="What your pact members will see" required>
+      </div>` : ""}
+      <div>
+        <label class="field" for="email">Email</label>
+        <input id="email" type="email" maxlength="254" autocomplete="${signingUp ? "email" : "username"}" required>
       </div>
-      <button class="btn" type="submit">Get started</button>
+      <div>
+        <label class="field" for="password">Password</label>
+        <input id="password" type="password" minlength="${signingUp ? 8 : 1}" maxlength="128"
+          autocomplete="${signingUp ? "new-password" : "current-password"}" required>
+        ${signingUp ? '<p class="small muted">At least 8 characters.</p>' : ""}
+      </div>
+      <button class="btn" type="submit">${signingUp ? "Create account" : "Log in"}</button>
       <p class="error" id="err" hidden></p>
-    </form>`);
-  view.querySelectorAll("[data-user]").forEach(b => b.addEventListener("click", async () => {
-    try { await api.post("/auth/demo-login", { user_id: Number(b.dataset.user) }); afterLogin(); }
-    catch (e) { showError(view.querySelector("#err"), e); }
-  }));
-  view.querySelector("#signup").addEventListener("submit", async e => {
+      <p class="small muted">${signingUp
+        ? 'Already have an account? <a href="#/login">Log in</a>'
+        : 'New to BioPact? <a href="#/login?new=1">Create an account</a>'}</p>
+    </form>
+    ${demo && demo.emails.length ? `<p class="privacy"><span>🧪</span><span>Demo accounts:
+      ${demo.emails.map(e => `<code>${esc(e)}</code>`).join(", ")}. Password <code>${esc(demo.password)}</code>.</span></p>` : ""}`);
+  view.querySelector("#auth").addEventListener("submit", async e => {
     e.preventDefault();
-    try { await api.post("/auth/signup", { display_name: view.querySelector("#name").value }); afterLogin(); }
-    catch (err) { showError(view.querySelector("#err"), err); }
+    const btn = view.querySelector("#auth button[type=submit]");
+    const body = { email: view.querySelector("#email").value, password: view.querySelector("#password").value };
+    btn.disabled = true;
+    try {
+      if (signingUp) await api.post("/auth/signup", { ...body, display_name: view.querySelector("#name").value });
+      else await api.post("/auth/login", body);
+      afterLogin();
+    } catch (err) { showError(view.querySelector("#err"), err); btn.disabled = false; }
   });
 }
 
@@ -770,7 +783,7 @@ async function route() {
   if (!me) {
     // Keep invite links working: remember where to go after logging in.
     if (parts[0] === "join" && parts[1]) sessionStorage.setItem("afterLogin", location.hash);
-    return parts[0] === "login" ? screenLogin() : go("#/login");
+    return parts[0] === "login" ? screenLogin(params) : go("#/login");
   }
   if (me.needs_consent && parts[0] !== "consent") return go("#/consent");
   const pending = sessionStorage.getItem("afterLogin");

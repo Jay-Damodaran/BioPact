@@ -2,10 +2,20 @@ import pytest
 from fastapi.testclient import TestClient
 
 import configs
-from DB.users_DB.models import Consent
-from login_consent import service
+from sqlmodel import select
+
+from DB.users_DB.models import Consent, Credential, User
+from login_consent import passwords, service
 from login_consent.db import session_scope
 from pact_services.tests.helpers import add_user
+
+
+PASSWORD = "correct horse battery"
+
+
+def _signup(name, email=None, password=PASSWORD):
+    return {"display_name": name, "email": email or f"{name.split()[0].lower()}@example.com",
+            "password": password}
 
 
 def _client():
@@ -38,7 +48,7 @@ def test_consent_needs_progress_sharing_and_current_terms():
 def test_signup_consent_and_logout_through_the_api():
     with _client() as client:
         assert client.get("/auth/me").status_code == 401
-        me = client.post("/auth/signup", json={"display_name": "Ana"}).json()
+        me = client.post("/auth/signup", json=_signup("Ana")).json()
         assert me["display_name"] == "Ana" and me["needs_consent"] is True
         me = client.post("/auth/consent", json={"share_progress": True}).json()
         assert me["needs_consent"] is False
@@ -47,15 +57,67 @@ def test_signup_consent_and_logout_through_the_api():
         assert client.get("/auth/me").status_code == 401
 
 
-def test_demo_login_only_in_demo_mode(monkeypatch):
+def test_login_with_email_and_password():
+    with _client() as client:
+        ana = client.post("/auth/signup", json=_signup("Ana")).json()["id"]
+        client.post("/auth/logout")
+        bad = client.post("/auth/login", json={"email": "ana@example.com", "password": "wrong-password"})
+        assert bad.status_code == 401 and bad.json()["detail"] == "That email and password don't match."
+        unknown = client.post("/auth/login", json={"email": "nobody@example.com", "password": PASSWORD})
+        assert unknown.json()["detail"] == bad.json()["detail"]  # no hint which emails exist
+        assert client.get("/auth/me").status_code == 401
+        me = client.post("/auth/login", json={"email": " ANA@example.com ", "password": PASSWORD}).json()
+        assert me["id"] == ana and client.get("/auth/me").json()["id"] == ana
+
+
+def test_signup_checks_email_password_and_duplicates():
+    with _client() as client:
+        assert client.post("/auth/signup", json=_signup("Ana", email="not-an-email")).status_code == 422
+        assert client.post("/auth/signup", json=_signup("Ana", password="short")).status_code == 422
+        assert client.post("/auth/signup", json=_signup("Ana")).status_code == 200
+        again = client.post("/auth/signup", json=_signup("Other Ana", email="Ana@Example.com"))
+        assert again.status_code == 422 and "already exists" in again.json()["detail"]
+    with session_scope() as s:  # a failed signup leaves no user behind
+        assert len(s.exec(select(User)).all()) == 1
+
+
+def test_passwords_are_stored_hashed():
     with session_scope() as s:
-        ana = add_user(s)
+        user = service.sign_up(s, "Ana", "ana@example.com", PASSWORD)
+        cred = s.exec(select(Credential).where(Credential.user_id == user.id)).one()
+        assert PASSWORD not in cred.password_hash and cred.password_hash.startswith("scrypt$")
+        assert passwords.verify_password(PASSWORD, cred.password_hash)
+        assert not passwords.verify_password("nope-nope", cred.password_hash)
+        assert not passwords.verify_password(PASSWORD, "garbage")
+
+
+def test_too_many_wrong_passwords_locks_that_email_for_a_while():
+    with session_scope() as s:
+        user = service.sign_up(s, "Ana", "ana@example.com", PASSWORD)
+        for _ in range(service.MAX_FAILURES):
+            with pytest.raises(service.LoginError):
+                service.log_in(s, "ana@example.com", "wrong-password")
+        with pytest.raises(service.LoginError, match="Too many tries"):
+            service.log_in(s, "ana@example.com", PASSWORD)  # even the right one, for now
+        service.clear_failures()
+        assert service.log_in(s, "ana@example.com", PASSWORD) == user.id
+
+
+def test_demo_accounts_only_for_demo_people_and_only_in_demo_mode(monkeypatch):
+    with session_scope() as s:
+        maya = add_user(s, "Maya (demo)")
+        s.get(User, maya).sensorbio_user_id = "demo:maya"
+        add_user(s, "Participant 7")  # a real participant: never gets a demo account
     with _client() as client:
         monkeypatch.setattr(configs, "DEMO_MODE", False)
-        assert client.get("/auth/demo-users").status_code == 404
+        assert client.get("/auth/demo-accounts").status_code == 404
+        assert client.get("/auth/demo-users").status_code in (404, 405)  # the old picker is gone
+        assert client.post("/auth/demo-login", json={"user_id": maya}).status_code in (404, 405)
         monkeypatch.setattr(configs, "DEMO_MODE", True)
-        assert client.get("/auth/demo-users").json() == [{"id": ana, "display_name": "Ana"}]
-        assert client.post("/auth/demo-login", json={"user_id": ana}).json()["id"] == ana
+        demo = client.get("/auth/demo-accounts").json()
+        assert demo == {"emails": ["maya@demo.biopact"], "password": service.DEMO_PASSWORD}
+        me = client.post("/auth/login", json={"email": "maya@demo.biopact", "password": service.DEMO_PASSWORD})
+        assert me.json()["id"] == maya
 
 
 def test_full_pact_flow_through_the_api(monkeypatch):
@@ -66,7 +128,7 @@ def test_full_pact_flow_through_the_api(monkeypatch):
         rule = add_rule(s)
     with _client() as ana, _client() as bo:
         for client, name in ((ana, "Ana"), (bo, "Bo")):
-            client.post("/auth/signup", json={"display_name": name})
+            client.post("/auth/signup", json=_signup(name))
             client.post("/auth/consent", json={"share_progress": True})
 
         pact = ana.post("/pacts", json={"goal_rule_id": rule, "mode": "friends"}).json()

@@ -2,6 +2,7 @@
 
 Each person's recent activity is compared with everyone else's on a few signals;
 their tier comes from their average percentile. Only matchmaking reads tiers.
+Once someone has been promoted or relegated (league.py), data no longer re-places them.
 """
 import statistics
 from collections.abc import Callable, Mapping, Sequence
@@ -12,7 +13,7 @@ from typing import Optional
 from sqlalchemy.engine import Engine
 from sqlmodel import select
 
-from DB.bioprofiles_DB.models import DailyMetric
+from DB.bioprofiles_DB.models import DailyMetric, TierMove
 from DB.engine import session_scope
 from scoring_engine import store
 
@@ -83,6 +84,8 @@ def compute_tiers(engine: Engine, as_of: date, n_tiers: int = N_TIERS,
         for row in session.exec(query):
             per_user.setdefault(row.user_id, {}).setdefault(row.metric, []).append(row.value)
         tiers = assign_tiers(fitness_scores(per_user), n_tiers) if per_user else {}
+        in_league = set(session.exec(select(TierMove.user_id)))  # league results decide their tier now
+        tiers = {u: t for u, t in tiers.items() if u not in in_league}
         store.save_tiers(session, [{"user_id": u, "domain": DOMAIN, "as_of": as_of, "tier": t}
                                    for u, t in tiers.items()])
     return tiers

@@ -26,6 +26,7 @@ from data_sync.sync import SyncReport, sync_all
 from DB.engine import get_engine, init_db
 from fair_play.service import detect
 from scoring_engine.run import score_all, yesterday
+from scoring_engine.league import apply_league_moves
 from scoring_engine.tiers import compute_tiers
 
 log = logging.getLogger(__name__)
@@ -66,7 +67,7 @@ def _sync(engine: Engine, client_factory: ClientFactory, today: Optional[date]) 
 
 def refresh(engine: Optional[Engine] = None, client_factory: ClientFactory = SensorBioClient.from_configs,
             today: Optional[date] = None) -> Optional[RefreshReport]:
-    """Sync new data, score pacts up to yesterday, recompute tiers.
+    """Sync new data, score pacts up to yesterday, promote/relegate, recompute tiers.
 
     Returns None without doing anything if a refresh is already running.
     """
@@ -79,6 +80,7 @@ def refresh(engine: Optional[Engine] = None, client_factory: ClientFactory = Sen
         as_of = yesterday() if today is None else today - timedelta(days=1)
         flags = detect(engine, as_of)
         pacts = score_all(engine, as_of)
+        apply_league_moves(engine, as_of)  # results of ended matched pacts first
         tiers = compute_tiers(engine, as_of)
         report = RefreshReport(as_of, synced, note, flags, pacts, len(tiers))
         log.info("Refresh done: sync %s, pacts %s, tiers %s", note, pacts, len(tiers))

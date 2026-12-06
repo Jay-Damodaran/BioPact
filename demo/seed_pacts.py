@@ -24,7 +24,7 @@ from sqlmodel import Session, select
 
 from DB.bioprofiles_DB.models import DailyMetric
 from DB.engine import get_engine, init_db, session_scope
-from DB.pacts_DB.models import Pact, PactMode, RankingMode
+from DB.pacts_DB.models import Pact, PactMember, PactMode, RankingMode
 from DB.users_DB.models import User
 
 DEMO_PREFIX = "demo:"
@@ -147,6 +147,7 @@ def _create(session: Session, plan: PactPlan, rule: tuple[int, str], demo: dict[
     existing = _exists(session, creator, rule_id, start)
     if existing:
         out.pact_id, out.note = existing, "already there"
+        out.members = len(session.exec(select(PactMember.id).where(PactMember.pact_id == existing)).all())
         return out
     people = _members(session, plan, rule_json, demo, start, anchor, out)
     for user_id in people:

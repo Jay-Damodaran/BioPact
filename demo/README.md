@@ -1,55 +1,130 @@
-# /demo
+# /demo: how to run the BioPact demo
 
-**Owner:** Jay ("demo controls: whoever finishes first", `ROLES.md`)
+**Owner:** Jay. Ready-made pacts so every screen has something to show. The scripts call
+the owning modules only (pact_services, login_consent, goal_compiler, coupon_catalog,
+scoring_engine) and write no table directly. Real participants take part on the basis of
+their hackathon data consent, with raw-number sharing off (`DECISIONS.md`).
 
-Ready-made pacts so every screen has content during the demo. Calls the owning modules
-only (pact_services, login_consent, goal_compiler, coupon_catalog, scoring_engine); writes
-no table directly. Real participants take part on the basis of their hackathon data
-consent, with raw-number sharing off (`DECISIONS.md`, "Season replay and demo pacts").
+## 1. Before the demo (5 minutes, on the laptop you will present from)
 
-## Setup (run once, in this order)
+Put this line in `.env` (it turns on the person picker and the demo buttons):
 
-```bash
-python -m data_sync --days 14              # real participants (needs the org key; skip on a copied database)
-python -m data_sync.seed                   # 6 demo people with 6 weeks of history
-python -m demo.seed_pacts                  # 5 demo pacts, scored and (one) settled
-python -m scoring_engine.replay            # check the season replay story (also: --goal sleep)
-DEMO_MODE=true uvicorn main:app            # then pick a person on the login screen
+```
+DEMO_MODE=true
 ```
 
-Rerunning any of these is safe. `python -m data_sync.seed --clear` removes the demo people's data.
+Then, from the project folder:
 
-Dates are relative to the anchor: the day after the last real data (`--anchor` to change).
+```powershell
+.venv\Scripts\python -m data_sync.seed       # the 6 demo people (safe to rerun)
+.venv\Scripts\python -m demo.seed_pacts      # the 5 demo pacts (safe to rerun)
+.venv\Scripts\python -m demo.check           # must end with READY
+.venv\Scripts\python -m uvicorn main:app     # leave this running
+```
 
-| Pact | Goal | Ranking | Members | Shows |
-|---|---|---|---|---|
-| steps-showdown | Beat your normal steps | improvement | Maya, Leo + 4 real | a beginner beats an athlete; real people on the board |
-| sleep-squad | Seven to nine hours | completion | Jordan, Priya, Alex + 3 real | partial credit, a range goal |
-| gym-race | Three workouts a week | raw (race) | Sam, Alex, Leo | the load cap: Sam trains most, earns nothing extra; Alex's excused rest days |
-| priya-meditation | Meditate most days | completion (solo) | Priya | a solo pact at 100% |
-| last-week-steps | Beat your normal steps | improvement | Leo, Maya + 3 real | finished and settled: winner, coupon, debrief |
+Open **http://127.0.0.1:8000** in the browser. (Git Bash works too: use `.venv/Scripts/python`.)
 
-Real participants are chosen by most days of data and must pass
-`scoring_engine.interface.check_eligibility` (a usable normal). Raw ranking shows totals
-to other members, so only the all-demo pact uses it.
+`demo.check` also tells you:
+- **Which database the app is reading** (`Database: ...`). Everything you see comes from that
+  one file.
+- **How real participants are named.** The names come from that file:
+  - the pseudonymised copy Jay sent shows them as **"Participant N"**. To use it, put it at
+    `DB/data/biopact.db` (or set `DB_PATH` in `.env`) **before** starting the app, then rerun
+    the two seed commands above.
+  - a database you synced yourself from SensorBio shows **real names**.
+  - The Season replay screen always shows "Participant N", whatever the database.
+- **Who to log in as to show a won pact** (step 6 below). It is a real participant, so the
+  name depends on the database.
 
-## What to say (talking points)
+If there is no data at all, the real participants need a sync first:
+`.venv\Scripts\python -m data_sync --days 14` (needs the SensorBio key; takes a few minutes).
 
-- **Season replay** (`GET /replay`): "Same real data from this room, three ways to rank it.
-  Raw steps crowns one person, improvement against your own normal crowns someone else."
-- **Steps showdown:** "Leo walks the most every day, but he's last: we rank how much you
-  beat your *own* normal, so Maya, a beginner, can beat an athlete."
-- **Gym race, Sam:** "Sam logged by far the most workouts and scores zero. He doubled his
-  training in two weeks, and sudden spikes like that raise injury risk, so training above
-  1.5x his usual week doesn't count. Overtraining can't win a BioPact." (If someone asks:
-  the cap never blocks what the goal itself asks for, and it only applies to raw and
-  improvement ranking.)
-- **Gym race, Alex:** "Alex rested on days his recovery score was low. Those days are
-  excused: they don't count against him, but resting can't win either."
-- **Sleep squad:** "Seven to nine hours is a range: eleven hours doesn't beat eight."
-- **Last week's steps:** the settled pact: winner, coupon, and the AI debrief.
-- **Fair play:** flags never store health values, and nobody is removed on reports or
-  flags alone: it takes both.
-- **Privacy:** members see progress and rank, never heart rate, HRV or recovery, and raw
-  numbers only if a person opts in.
+## 2. The demo, click by click (about 5 minutes)
 
+Every screen starts from the **Pacts** tab (bottom bar, or the BioPact logo).
+**To switch person:** click **Log out** (top right), then pick the next name under
+**"Who are you?"** on the login screen. That list has everyone, demo people and real participants.
+
+### Step 1. The problem: Season replay (log in as anyone, e.g. Maya)
+1. Click **Maya (demo)**.
+2. On her Pacts screen, click the **🔁 Season replay** card.
+3. **Say:** "This is real data from people in this room over the last week, ranked three ways.
+   **Raw numbers** crowns whoever is already fittest. **% of the goal** gives a pile of ties.
+   **Beat your normal** crowns someone else: anyone can win." Point at the three winners.
+4. Click **7 hours of sleep a night** at the top: different winners again.
+
+### Step 2. Beat your normal: the steps showdown (still Maya)
+1. Go back to **Pacts**. Under *Active pacts*, click **Beat your normal steps**.
+2. **Say:** "Maya is a beginner. Leo walks more than anyone here every single day, and he's
+   **last**, because we rank how much you beat *your own* normal. Real people from the room
+   are on this board too."
+3. Point at the 🔒 line: "Members see places and points, never anyone's step count or
+   heart data."
+4. Click **Cheer** next to someone and pick a message: it pops up for them once, and isn't stored.
+
+### Step 3. Fair play (still Maya, same pact)
+1. Click **Report** next to someone, pick a reason, **Send report**.
+2. **Say:** "Nobody is removed on a report alone. Our checks also have to flag their data:
+   impossible values, sudden spikes, or two people sharing one wristband."
+
+### Step 4. Overtraining can't win: the gym race (log in as Sam)
+1. Switch person: **Sam (demo)**. Click **Three workouts a week**.
+2. This one is a head-to-head race, so totals are shown. Leo 1st, Alex 2nd, **Sam last with 0**.
+3. **Say:** "Sam logged by far the most workouts, and he scores zero. He doubled his training
+   in two weeks. Sudden jumps like that raise injury risk, so training above 1.5x his usual
+   week doesn't count. Overtraining can't win a BioPact."
+   - *If asked:* the cap never blocks what the goal itself asks for, and it only applies to
+     raw and beat-your-normal ranking.
+4. **Say (about Alex):** "Alex rested on days his recovery score was low. Those days are
+   excused: they don't count against him, but resting can't win either."
+
+### Step 5. Sleep and solo (log in as Priya)
+1. Switch person: **Priya (demo)**. Click **Seven to nine hours**: Priya is 1st.
+   **Say:** "It's a range: eleven hours doesn't beat eight."
+2. Back to **Pacts**, click **Meditate most days**: a solo pact, Priya at 100%.
+
+### Step 6. Winning and rewards (log in as the winner `demo.check` named)
+1. Switch to the person `demo.check` printed ("Log in as ...").
+2. Under *Finished*, click **Beat your normal steps**: **🏆 You won!**
+3. Click **Open my reward** (or the **Rewards** tab), then **Open it** to reveal the coupon.
+4. **Say:** "The sponsor pays for rewards, and the winner is whoever improved most, not
+   whoever was fittest to begin with."
+
+### Step 7 (optional). Make a new pact live (log in as anyone)
+1. Click the **New** tab.
+2. Type a goal in your own words, e.g. *"I want to go to bed at the same time every night"*,
+   and click **Check my goal**. (Needs the Anthropic key in `.env`. Without it, pick one of
+   the **Popular goals** further down instead.)
+3. **Say:** "Claude turns any goal into something the wristband can measure, and refuses
+   unsafe ones." Click **Looks right**, choose **Friends**, then **Make the pact**.
+
+## 3. Don't click during the demo
+
+- **↻ Sync my wristband**: with a SensorBio key it takes a couple of minutes.
+- **Demo: skip to the end** (on a pact) and **Start/end pacts on schedule** (on Pacts): they
+  end pacts for real and can't be undone. If you do want a live ending, use it last, on
+  Priya's **Meditate most days**.
+- **Run matchmaking**: nobody is waiting in the queue, so it does nothing visible.
+
+## 4. Other talking points
+
+- **Privacy:** heart rate, HRV, stress and recovery are never shown to anyone else. Raw
+  numbers only in head-to-head races everyone opted into.
+- **Leagues:** after a matched pact (strangers at the same level), 1st place moves up a
+  fitness tier and last place moves down, like Duolingo leagues.
+- **Next step:** a better "normal" for things people do on some days (workouts,
+  meditation), so "beat your normal" works for those too (`DECISIONS.md`).
+
+## What the demo pacts are
+
+| Pact (title in the app) | Ranking | Members | Shows |
+|---|---|---|---|
+| Beat your normal steps (active) | beat your normal | Maya, Leo + 4 real | a beginner beats an athlete |
+| Seven to nine hours | % of goal | Jordan, Priya, Alex + 3 real | a range goal |
+| Three workouts a week | race (raw) | Sam, Alex, Leo | the overtraining cap, excused rest days |
+| Meditate most days | % of goal (solo) | Priya | a solo pact |
+| Beat your normal steps (finished) | beat your normal | Leo, Maya + 3 real | winner, reward, coupon |
+
+Who sees which pacts: **Maya** 1 + finished; **Leo** 1, race + finished; **Sam** race;
+**Priya** sleep + meditation; **Alex** sleep + race; **Jordan** sleep.
+Raw ranking shows totals, so only the all-demo race uses it.

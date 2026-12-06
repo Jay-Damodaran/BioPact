@@ -1,0 +1,68 @@
+"""Is this machine ready to demo? Prints what the app will show, and who to log in as.
+
+    python -m demo.check
+
+Reads only. Prints counts and display names (what the app itself shows), never health values.
+"""
+from typing import Optional
+
+from sqlalchemy import func
+from sqlmodel import Session, select
+
+import configs
+from DB.bioprofiles_DB.models import DailyMetric
+from DB.engine import get_engine, init_db, session_scope
+from DB.pacts_DB.models import Pact, PactMember, PactStatus
+from DB.scores_DB.models import PactStanding
+from DB.users_DB.models import User
+from demo.seed_pacts import DEMO_PREFIX, PLANS, _demo_ids
+
+PSEUDONYM = "Participant "
+
+
+def _real_users(session: Session) -> list[User]:
+    return [u for u in session.exec(select(User).where(User.sensorbio_user_id.is_not(None)))
+            if not u.sensorbio_user_id.startswith(DEMO_PREFIX)]
+
+
+def _winner_of_finished_pact(session: Session) -> Optional[str]:
+    pact = session.exec(select(Pact).where(Pact.status == PactStatus.ENDED).order_by(Pact.id)).first()
+    if pact is None:
+        return None
+    row = session.exec(select(PactStanding).where(PactStanding.pact_id == pact.id, PactStanding.rank == 1)
+                       .order_by(PactStanding.as_of.desc())).first()
+    user = session.get(User, row.user_id) if row else None
+    return user.display_name if user else None
+
+
+def report(engine) -> list[str]:
+    lines = [f"Database: {configs.DB_PATH}",
+             f"Demo mode (demo login + demo buttons): {'ON' if configs.DEMO_MODE else 'OFF  <- set DEMO_MODE=true in .env'}",
+             f"SensorBio key: {'set (the app will sync in the background)' if configs.SENSORBIO_ORG_API_KEY else 'not set (no syncing; fine for the demo)'}"]
+    with session_scope(engine) as session:
+        real = _real_users(session)
+        pseudo = sum(u.display_name.startswith(PSEUDONYM) for u in real)
+        names = ("shown as 'Participant N'" if real and pseudo == len(real)
+                 else "shown by their REAL names" if pseudo == 0 else f"{pseudo} as 'Participant N', the rest by real name")
+        last = session.exec(select(func.max(DailyMetric.day)).where(DailyMetric.source == "sensorbio")).one()
+        lines.append(f"Real participants: {len(real)}, {names}; last real data: {last or 'none'}")
+        demo = _demo_ids(session)
+        lines.append(f"Demo people: {len(demo)} of 6" + ("" if len(demo) == 6 else "  <- run: python -m data_sync.seed"))
+        pacts = session.exec(select(Pact).order_by(Pact.id)).all()
+        lines.append(f"Pacts: {len(pacts)}" + ("" if len(pacts) >= len(PLANS) else "  <- run: python -m demo.seed_pacts"))
+        winner = _winner_of_finished_pact(session)
+        if winner:
+            lines.append(f"Log in as '{winner}' to show a won pact and its reward.")
+        ready = configs.DEMO_MODE and len(demo) == 6 and len(pacts) >= len(PLANS) and real
+        lines.append("READY" if ready else "NOT READY: fix the lines marked <-")
+    return lines
+
+
+def main() -> None:
+    engine = get_engine()
+    init_db(engine)
+    print("\n".join(report(engine)))
+
+
+if __name__ == "__main__":
+    main()

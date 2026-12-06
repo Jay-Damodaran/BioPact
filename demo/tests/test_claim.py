@@ -14,6 +14,11 @@ from login_consent import service as login
 ANCHOR = date(2026, 12, 5)
 
 
+@pytest.fixture(autouse=True)
+def demo_mode(monkeypatch):
+    monkeypatch.setattr(claim_account.configs, "DEMO_MODE", True)
+
+
 @pytest.fixture
 def engine():
     eng = get_engine(IN_MEMORY)
@@ -62,3 +67,10 @@ def test_reruns_line_up_after_new_data_syncs(engine):
     assert [o.pact_id for o in again] == [o.pact_id for o in first]
     with session_scope(engine) as s:
         assert len(s.exec(select(Pact)).all()) == len(seed_pacts.PLANS)
+
+
+def test_claiming_is_refused_outside_demo_mode(engine, monkeypatch):
+    monkeypatch.setattr(claim_account.configs, "DEMO_MODE", False)
+    with session_scope(engine) as s:
+        with pytest.raises(claim_account.ClaimError, match="DEMO_MODE"):
+            claim_account.claim(s, "Jay Ex", "jay@example.com", "a-good-password")

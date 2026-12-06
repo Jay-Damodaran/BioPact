@@ -2,7 +2,8 @@
 
     python -m demo.claim_account "Jay"        # part of your name as SensorBio has it
 
-Run it on the laptop that hosts the demo, and type your own email and password when asked
+Demo mode only (DEMO_MODE=true). Run it on the laptop that hosts the demo, confirm the name
+is yours, and type your own email and password when asked
 (the password isn't shown). Then rerun `python -m demo.seed_pacts`: people who claimed an
 account are put first into the real-participants pact, so they can log in and see their
 real result.
@@ -17,6 +18,7 @@ import sys
 
 from sqlmodel import Session, select
 
+import configs
 from DB.engine import get_engine, init_db, session_scope
 from DB.users_DB.models import User
 from demo.seed_pacts import DEMO_PREFIX, use_engine_everywhere
@@ -41,8 +43,13 @@ def find_participant(session: Session, name: str) -> User:
 
 
 def claim(session: Session, name: str, email: str, password: str) -> tuple[int, str]:
-    """Give the participant a login and record their consent. Returns (user id, email)."""
+    """Give the participant a login and record their consent. Returns (user id, email).
+
+    Demo mode only: outside a demo, real participants link their data through the app.
+    """
     from login_consent import service
+    if not configs.DEMO_MODE:
+        raise ClaimError("Claiming is for the demo only: set DEMO_MODE=true in .env first.")
     user = find_participant(session, name)
     try:
         cred = service.set_login(session, user.id, email, password)
@@ -64,6 +71,8 @@ def main() -> None:
         with session_scope(engine) as session:
             user = find_participant(session, args.name)
             print(f"Found: {user.display_name}")
+            if input("Is this you? Only claim your own record. [y/N] ").strip().lower() != "y":
+                raise ClaimError("Nothing was changed.")
             email = input("Your email: ")
             password = getpass.getpass("Choose a password (8+ characters, not shown): ")
             if password != getpass.getpass("Same password again: "):

@@ -151,5 +151,11 @@ def add_reward_grant(session: Session, grant: RewardGrant) -> RewardGrant:
     return _save(session, grant)
 
 
+def grants_for_user(session: Session, user_id: int) -> list[RewardGrant]:
+    stmt = (select(RewardGrant).where(RewardGrant.user_id == user_id)
+            .order_by(RewardGrant.granted_at.desc()))
+    return list(session.exec(stmt))
+
+
 def grants_for_pact(session: Session, pact_id: int) -> list[RewardGrant]:
     return list(session.exec(select(RewardGrant).where(RewardGrant.pact_id == pact_id)))

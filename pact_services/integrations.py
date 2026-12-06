@@ -108,6 +108,17 @@ def _primary(rule_json) -> tuple[Optional[str], bool]:
     return spec.primary.metric, spec.lower_is_better
 
 
+def offer_details(session: Session, coupon_id: Optional[int]) -> Optional[dict]:
+    """Sponsor and title of a reward offer, for display. None if unknown.
+    Reads Jay's Coupon table; codes and redemption stay in Bilal's coupon_catalog."""
+    if coupon_id is None:
+        return None
+    row = session.get(Coupon, coupon_id)
+    if row is None:
+        return None
+    return {"sponsor": row.sponsor, "title": row.title, "description": row.description}
+
+
 def check_offer(session: Session, offer_id: int) -> None:
     """Raise IntegrationError if the creator's chosen sponsor offer can't be used."""
     try:

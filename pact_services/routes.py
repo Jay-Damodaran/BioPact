@@ -83,11 +83,13 @@ def _pact_view(session: Session, pact: Pact, me: int) -> dict:
         "reward": {
             "kind": "chosen" if pact.reward_coupon_id else "surprise",
             "coupon_id": None if hidden else pact.reward_coupon_id,
+            "offer": None if hidden else integrations.offer_details(session, pact.reward_coupon_id),
             "friend_reward_id": pact.reward_friend_id,
             "hidden": hidden,
         },
         "members": members,
         "i_won": me in winners,
+        "winner_names": [names.get(w, "Member") for w in sorted(winners)],
     }
 
 
@@ -189,6 +191,23 @@ def accept_invite(code: str, body: Optional[AcceptBody] = None, me: int = Depend
     with _db() as session:
         pact = invites.accept(session, code, me, share_numbers=bool(body and body.share_numbers))
         return _pact_view(session, pact, me)
+
+
+# --- Rewards won ------------------------------------------------------------------
+
+@router.get("/rewards/mine")
+def my_rewards(me: int = Depends(current_user)):
+    """Rewards this person won, newest first. Coupon codes come from Bilal's wallet."""
+    with _db() as session:
+        out = []
+        for g in store.grants_for_user(session, me):
+            pact = store.get_pact(session, g.pact_id)
+            rule = integrations.get_rule_info(session, pact.goal_rule_id) if pact else None
+            out.append({"pact_id": g.pact_id, "pact_title": rule.title if rule else "Pact",
+                        "mode": pact.mode.value if pact else None,
+                        "won_on": pact.end_date.isoformat() if pact else None,
+                        "offer": integrations.offer_details(session, g.coupon_id)})
+        return out
 
 
 # --- Matchmaking -----------------------------------------------------------------

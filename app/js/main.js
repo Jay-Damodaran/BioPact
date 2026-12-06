@@ -54,7 +54,7 @@ const EXAMPLES = ["Go to bed at the same time every night", "Walk more than my n
 // Head-to-head races: ranked by real totals. The goal text goes through the goal checker like any goal.
 const RACES = [
   { icon: "🏃", title: "Most miles this week", goal: "Run or walk the most miles this week" },
-  { icon: "⏱️", title: "Most running minutes", goal: "Spend the most minutes running this week" },
+  { icon: "⏱️", title: "Most active minutes", goal: "Be active for the most minutes this week" },
   { icon: "👟", title: "Most steps", goal: "Take the most steps this week" },
   { icon: "💪", title: "Most workout minutes", goal: "Work out for the most minutes this week" },
 ];
@@ -85,6 +85,10 @@ function pactTiming(p) {
 function myPlace(p) {
   const mine = p.members.find(m => m.is_me);
   return mine && mine.place ? `#${mine.place} of ${p.member_count}` : null;
+}
+function ordinal(n) {
+  const s = ["th", "st", "nd", "rd"], v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
 // --- Session ------------------------------------------------------------------
@@ -452,11 +456,16 @@ async function screenNewSetup() {
 async function screenPact(id, params) {
   const p = await api.get(`/pacts/${id}`);
   const t = pactTiming(p);
-  const best = Math.max(1, ...p.members.map(m => m.points || 0));
+  // Bars run from the lowest score to the highest, so "below my normal" (negative) scores still draw.
+  const scored = p.members.filter(m => m.points !== null).map(m => m.points);
+  const lo = Math.min(0, ...scored), hi = Math.max(lo + 1e-9, ...scored);
+  const barPct = m => m.points === null ? 0 : Math.max(4, Math.round(((m.points - lo) / (hi - lo)) * 100));
   const totalText = m => m.total === null || m.total === undefined ? ""
     : `${m.total.toLocaleString()}${p.unit ? " " + p.unit : ""}${p.total_is_average ? " a day" : ""}`;
   const pct = t.total ? Math.round((t.day / t.total) * 100) : 0;
+  const offer = p.reward.offer;
   const reward = p.reward.hidden ? "🎁 Surprise reward, revealed when the pact ends"
+    : offer ? `🎁 1st place wins: <strong>${esc(offer.sponsor)}</strong>, ${esc(offer.title)}`
     : p.reward.kind === "chosen" ? "🎁 A sponsor reward chosen by the creator"
     : "🎁 A surprise sponsor deal that fits this goal";
 
@@ -473,6 +482,10 @@ async function screenPact(id, params) {
 
     ${p.status === "ended" ? `<div class="card reward stack">
         <h2>${p.i_won ? "🏆 You won!" : "Pact finished"}</h2>
+        ${p.mode === "solo" ? `<p><strong>${p.i_won ? "You hit your goal." : "You didn't quite hit your goal this time."}</strong></p>`
+          : myPlace(p) ? `<p><strong>You finished ${esc(ordinal(p.members.find(m => m.is_me).place))} of ${p.member_count}.</strong>
+          ${!p.i_won && p.winner_names.length ? `${esc(p.winner_names.join(" and "))} took 1st.` : ""}</p>` : ""}
+        ${offer ? `<p>${p.i_won ? "You won" : "The prize was"} <strong>${esc(offer.sponsor)}</strong>: ${esc(offer.title)}.</p>` : ""}
         <p>${p.i_won ? "Your reward is waiting in Rewards." : "Nice work showing up. Ready for the next one?"}</p>
         ${p.i_won ? '<a class="btn" href="#/wallet">Open my reward</a>' : '<a class="btn" href="#/new">Start a new pact</a>'}
       </div>` : `<div class="card reward small">${reward}</div>`}
@@ -491,8 +504,8 @@ async function screenPact(id, params) {
           <span class="place ${m.place && m.place <= 3 ? "p" + m.place : ""}">${m.place || "–"}</span>
           <div><strong>${esc(m.display_name)}</strong>${m.is_me ? '<span class="me-tag">YOU</span>' : ""}${m.won ? " 🏆" : ""}
             ${p.shows_numbers && totalText(m) ? `<span class="total">${esc(totalText(m))}</span>` : ""}
-            <div class="bar"><span style="width:${m.points ? Math.round((m.points / best) * 100) : 0}%"></span></div></div>
-          ${m.is_me || p.mode === "solo" ? `<span class="small muted">${p.shows_numbers ? "" : (m.points ?? "")}</span>`
+            <div class="bar"><span style="width:${barPct(m)}%"></span></div></div>
+          ${m.is_me || p.mode === "solo" || p.status === "ended" ? `<span class="small muted">${p.shows_numbers ? "" : (m.points ?? "")}</span>`
             : `<button class="btn small secondary" data-cheer="${m.user_id}" data-name="${esc(m.display_name)}">Cheer</button>`}
         </li>`).join("")}</ol>
     </div>
@@ -605,10 +618,17 @@ function screenJoin(code) {
 
 async function screenWallet() {
   const coupons = await api.get("/coupons/wallet");
+  const won = coupons.length ? [] : await api.get("/rewards/mine").catch(() => []);
   render(`
     <h1>Rewards${sampleBadge()}</h1>
     <p class="muted">Win 1st place in a pact to earn deals from sponsors. Sponsors never see your health data.</p>
-    ${coupons.length ? `<div class="stack">${coupons.map(c => `
+    ${!coupons.length && won.length ? `<div class="stack">${won.map(w => `
+      <a class="card reward stack" href="#/pact/${w.pact_id}">
+        <div class="row between"><strong>${esc(w.offer ? w.offer.sponsor : "Reward")}</strong>
+          <span class="badge gold">Won ${w.won_on ? esc(fmtDay(w.won_on)) : ""}</span></div>
+        <h2>${esc(w.offer ? w.offer.title : "A sponsor reward")}</h2>
+        <p class="muted small">${w.mode === "solo" ? "Goal hit" : "1st place"} in “${esc(w.pact_title)}”. Your code appears here once rewards go live.</p>
+      </a>`).join("")}</div>` : coupons.length ? `<div class="stack">${coupons.map(c => `
       <div class="card ${c.revealed ? "" : "reward"} stack">
         ${c.revealed && c.offer ? `
           <div class="row between"><strong>${esc(c.offer.sponsor)}</strong>

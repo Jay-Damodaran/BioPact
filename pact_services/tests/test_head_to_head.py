@@ -131,3 +131,16 @@ def test_beginners_compete_on_improvement():
         _queue(s, rule, 1, share=True)
         [pact_id] = matchmaking.run(s, TODAY)
         assert creation.store.get_pact(s, pact_id).ranking_mode == RankingMode.IMPROVEMENT
+
+
+def test_won_rewards_show_the_sponsor_offer():
+    from DB.coupons_DB.models import Coupon
+    with session_scope() as s:
+        s.add(Coupon(id=1, sponsor="Nike", title="20% off running shoes")); s.flush()
+        ana = add_user(s)
+        pact = creation.create_pact(s, ana, add_rule(s, rule=rule_json()), PactMode.SOLO,
+                                    today=TODAY, reward_coupon_id=1)
+        membership.join(s, pact.id, ana)
+        view = routes._pact_view(s, pact, ana)
+        assert view["reward"]["offer"]["sponsor"] == "Nike"
+        assert integrations.offer_details(s, None) is None and integrations.offer_details(s, 99) is None

@@ -68,3 +68,20 @@ def test_matchmaking_skips_people_who_lost_their_normal():
         [pact_id] = matchmaking.run(s, TODAY)
         assert people[0] not in membership.member_ids(s, pact_id)
         assert len(membership.member_ids(s, pact_id)) == 4
+
+
+def test_replayed_pacts_check_the_normal_before_their_start():
+    """A pact dated in the past: the person needs a normal as it was then, not as it is now."""
+    with session_scope() as s:
+        late = add_user(s, "Late")
+        _history(s, late, 8000, days=5)  # data only for the last 5 days
+        rule = add_rule(s, rule=PERCENT)
+        creation.create_pact(s, late, rule, PactMode.SOLO, today=TODAY)  # fine today
+        with pytest.raises(PactError):  # but no normal yet two weeks ago
+            creation.create_pact(s, late, rule, PactMode.SOLO, today=TODAY - timedelta(days=14))
+        walker = add_user(s, "Walker")
+        _history(s, walker, 8000, days=40)
+        old = creation.create_pact(s, walker, rule, PactMode.FRIENDS, today=TODAY - timedelta(days=14))
+        with pytest.raises(PactError):
+            membership.join(s, old.id, late)
+        membership.join(s, old.id, walker)

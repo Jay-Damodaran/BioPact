@@ -46,3 +46,23 @@ and end-of-pact settlement. Call graph: ARCHITECTURE.md section 2.
 
 ## Tests
 `python -m pytest pact_services -q`
+
+## Head-to-head races ("who runs the most miles this week")
+
+A friend pact with `ranking_mode = raw` is a race: members are ranked by their real
+numbers, and the leaderboard shows each person's total (e.g. "13.3 mi").
+
+- **Sharing is agreed per pact.** Creating or joining a race needs `share_numbers: true`
+  (`POST /pacts`, `POST /invites/{code}/accept`); without it the join is refused (403).
+- **Never on private data.** Raw ranking is refused when the goal's main metric is private
+  (heart rate, HRV, recovery and the others marked private in `DB/bioprofiles_DB/metrics.py`).
+- **Totals** come from Jay's `DailyScore.points` (after his caps): the sum so far, or the
+  daily average for lower-is-better goals. Days with no data and excused days are left out.
+- **Matched groups:** a group where everyone is in the top fitness tier, has opted to share
+  raw numbers in the consent screen, and has a higher-is-better goal races head-to-head.
+  Similar levels compete on improvement; mixed levels on % of target.
+- The goal's metric is read through Jay's `scoring_engine.rule_adapter.parse_rule`.
+
+**Needs from others:** Bilal's goal checker must know `step_distance_mi`, `running_minutes`
+and the other new metrics (it reads `DB/metric_catalogue.json`, which Jay hasn't exported
+yet), and a saved rule for each of the four race goals in `app/js/main.js` (`RACES`).

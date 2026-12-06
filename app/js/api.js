@@ -23,6 +23,26 @@ const SAMPLE = {
       rule: { status: "ok", category: "sleep", title: "Seven hours of sleep",
               summary: "You sleep at least 7 hours a night.",
               days_required: 5, period_days: 7, rest_day_credit: false, user_message: "", conditions: [] } },
+    { rule_id: 4, goal_text: "Run or walk the most miles this week", source: "saved", user_approved: true, issues: [],
+      rule: { status: "ok", category: "movement", title: "Most miles this week",
+              summary: "Every mile you run or walk counts. Most miles by the end of the week wins.",
+              days_required: 7, period_days: 7, rest_day_credit: true, user_message: "",
+              conditions: [{ metric: "step_distance_mi", comparator: "at_least", target_kind: "absolute", target: 0.1 }] } },
+    { rule_id: 5, goal_text: "Spend the most minutes running this week", source: "saved", user_approved: true, issues: [],
+      rule: { status: "ok", category: "movement", title: "Most running minutes",
+              summary: "Every minute of recorded running counts. Most minutes wins.",
+              days_required: 7, period_days: 7, rest_day_credit: true, user_message: "",
+              conditions: [{ metric: "running_minutes", comparator: "at_least", target_kind: "absolute", target: 0.1 }] } },
+    { rule_id: 6, goal_text: "Take the most steps this week", source: "saved", user_approved: true, issues: [],
+      rule: { status: "ok", category: "movement", title: "Most steps",
+              summary: "Every step counts. Most steps by the end of the week wins.",
+              days_required: 7, period_days: 7, rest_day_credit: true, user_message: "",
+              conditions: [{ metric: "steps", comparator: "at_least", target_kind: "absolute", target: 0.1 }] } },
+    { rule_id: 7, goal_text: "Work out for the most minutes this week", source: "saved", user_approved: true, issues: [],
+      rule: { status: "ok", category: "movement", title: "Most workout minutes",
+              summary: "Every minute of recorded exercise counts. Most minutes wins.",
+              days_required: 7, period_days: 7, rest_day_credit: true, user_message: "",
+              conditions: [{ metric: "workout_minutes", comparator: "at_least", target_kind: "absolute", target: 0.1 }] } },
   ],
   offers: [
     { id: 1, sponsor: "SensorBio", title: "Band upgrade discount", category: "any", discount_text: "15% off (demo)",
@@ -37,7 +57,9 @@ const SAMPLE = {
 function sampleFor(method, path, body) {
   if (path.startsWith("/goals/compile")) {
     const text = (body && body.goal_text || "").toLowerCase();
-    const pick = /bed|sleep|night/.test(text) ? (/hour/.test(text) ? 2 : 1) : 0;
+    const race = SAMPLE.rules.find(r => r.rule_id >= 4 && r.goal_text.toLowerCase() === text);
+    if (race) return { ...race, source: "saved" };
+    const pick = /mile|run/.test(text) ? 3 : /bed|sleep|night/.test(text) ? (/hour/.test(text) ? 2 : 1) : 0;
     return { ...SAMPLE.rules[pick], goal_text: body.goal_text, source: "compiled", user_approved: null };
   }
   if (/^\/goals\/\d+\/(approve|reject)/.test(path)) return { ok: true };

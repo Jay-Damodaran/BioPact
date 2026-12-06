@@ -1,6 +1,6 @@
 // BioPact web app entry point. Calls the backend API with fetch(); live updates use EventSource.
 // Screens: login, consent, home (my pacts), new pact, pact page, join with code, rewards.
-// Privacy: other members' raw health numbers are never requested or shown here.
+// Privacy: other members' raw health numbers are shown only in head-to-head races they agreed to share in.
 "use strict";
 
 const view = document.getElementById("view");
@@ -46,11 +46,25 @@ function sampleBadge() {
 const MODE_LABEL = { solo: "Just me", friends: "Friends", matched: "Matched" };
 const RANKING = {
   improvement: { name: "Beat your normal", text: "Everyone competes against their own baseline, so anyone can win." },
-  raw: { name: "Raw numbers", text: "Most steps or best sleep wins. Fair when everyone is at a similar level." },
+  raw: { name: "Head-to-head", text: "Real totals: whoever runs the most miles wins. Everyone in the pact sees each other's numbers." },
   completion: { name: "% of your target", text: "Each person sets a target; closest to 100% wins." },
 };
 const EXAMPLES = ["Go to bed at the same time every night", "Walk more than my normal",
                   "Sleep at least 7 hours", "Recover better after workouts"];
+// Head-to-head races: ranked by real totals. The goal text goes through the goal checker like any goal.
+const RACES = [
+  { icon: "🏃", title: "Most miles this week", goal: "Run or walk the most miles this week" },
+  { icon: "⏱️", title: "Most running minutes", goal: "Spend the most minutes running this week" },
+  { icon: "👟", title: "Most steps", goal: "Take the most steps this week" },
+  { icon: "💪", title: "Most workout minutes", goal: "Work out for the most minutes this week" },
+];
+// Never ranked head-to-head: these stay private to each person (matches the server's rule).
+const PRIVATE_METRICS = new Set(["resting_hr_bpm", "resting_hrv_ms", "sleep_avg_hr_bpm", "sleep_hrv_ms",
+  "sleep_spo2_pct", "sleep_resp_rate_brpm", "recovery_score"]);
+function canRace(rule) {
+  const c = (rule.conditions || [])[0];
+  return !c || (!PRIVATE_METRICS.has(c.metric) && c.comparator === "at_least");
+}
 
 function parseDay(iso) { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); }
 function fmtDay(iso) { return parseDay(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }); }
@@ -155,7 +169,7 @@ async function screenConsent() {
         <span class="muted small">Your place, points and progress against your own normal. Needed to join pacts.</span></span></label>
       <label class="toggle"><input type="checkbox" id="raw">
         <span><strong>Also share raw numbers</strong><br>
-        <span class="muted small">Like steps or hours slept. Heart-rate variability and stress are never shared.</span></span></label>
+        <span class="muted small">Like steps or miles. Lets matchmaking put you in head-to-head races with other top athletes. Heart-rate variability and stress are never shared.</span></span></label>
       <button class="btn" type="submit">I agree</button>
       <p class="error" id="err" hidden></p>
     </form>
@@ -237,7 +251,7 @@ async function screenHome() {
 
 // --- New pact (goal -> check the rule -> set up the pact) ------------------------
 
-const draft = { rule: null };
+const draft = { rule: null, race: false };
 
 function steps(n) {
   return `<div class="steps" aria-hidden="true">${[1, 2, 3].map(i => `<span class="${i <= n ? "on" : ""}"></span>`).join("")}</div>`;
@@ -249,6 +263,11 @@ async function screenNewGoal() {
   render(`
     ${steps(1)}
     <h1>What's your goal?</h1>
+    <p class="section-title">Race your friends</p>
+    <div class="race-grid">${RACES.map((r, i) => `
+      <button type="button" class="card race" data-race="${i}"><span class="race-icon">${r.icon}</span>
+        <strong>${esc(r.title)}</strong></button>`).join("")}</div>
+    <p class="section-title">Or set your own goal</p>
     <p class="muted">Say it in your own words. We'll work out how your wristband can track it.</p>
     <form class="card stack" id="goal">
       <textarea id="goal-text" rows="3" maxlength="300" placeholder="e.g. I want to go to bed at the same time every night" required></textarea>
@@ -263,9 +282,16 @@ async function screenNewGoal() {
         </button>`).join("")}</div>` : ""}`);
 
   const text = view.querySelector("#goal-text");
+  view.querySelectorAll("[data-race]").forEach(b => b.addEventListener("click", () => {
+    text.value = RACES[Number(b.dataset.race)].goal;
+    draft.race = true;
+    view.querySelector("#goal").requestSubmit();
+  }));
+  text.addEventListener("input", () => { draft.race = false; });
   view.querySelectorAll("[data-example]").forEach(b => b.addEventListener("click", () => { text.value = b.dataset.example; text.focus(); }));
   view.querySelectorAll("[data-rule]").forEach(b => b.addEventListener("click", () => {
     draft.rule = saved.find(r => String(r.rule_id) === b.dataset.rule);
+    draft.race = false;
     go("#/new/setup");
   }));
   view.querySelector("#goal").addEventListener("submit", async e => {
@@ -294,7 +320,8 @@ function screenNewCheck() {
       <div class="row between"><span class="badge">${esc(rule.category)}</span>${sampleBadge()}</div>
       <h2>${esc(rule.title)}</h2>
       <p>${esc(rule.summary)}</p>
-      ${trackable ? `<p class="muted small">Goal met on ${rule.days_required} of ${rule.period_days} days.
+      ${trackable && draft.race ? `<p class="muted small">A race: real totals over the pact, most wins.</p>` : ""}
+      ${trackable && !draft.race ? `<p class="muted small">Goal met on ${rule.days_required} of ${rule.period_days} days.
         ${rule.rest_day_credit ? "Low-recovery rest days don't count against you." : ""}</p>` : ""}
       ${rule.user_message ? `<p class="muted">${esc(rule.user_message)}</p>` : ""}
     </div>
@@ -324,6 +351,8 @@ function screenNewCheck() {
 async function screenNewSetup() {
   const r = draft.rule;
   if (!r) return go("#/new");
+  const raceable = canRace(r.rule);
+  const firstRanking = draft.race && raceable ? "raw" : "improvement";
   let offers = [];
   try { offers = await api.get(`/coupons/offers?category=${encodeURIComponent(r.rule.category)}`); } catch (e) { /* optional */ }
   render(`
@@ -343,10 +372,13 @@ async function screenNewSetup() {
 
       <div id="friends-only" class="stack">
         <p class="section-title">How do we rank?</p>
-        <div class="choices">${Object.entries(RANKING).map(([k, v], i) => `
-          <label class="choice"><input type="radio" name="ranking" value="${k}" ${i === 0 ? "checked" : ""}>
+        <div class="choices">${Object.entries(RANKING).filter(([k]) => k !== "raw" || raceable).map(([k, v]) => `
+          <label class="choice"><input type="radio" name="ranking" value="${k}" ${k === firstRanking ? "checked" : ""}>
             <span><strong>${v.name}</strong><span class="muted small">${v.text}</span></span></label>`).join("")}
         </div>
+        ${raceable ? "" : '<p class="muted small">This goal uses private health data, so it can\'t be a head-to-head race.</p>'}
+        <label class="toggle" id="share-wrap"><input type="checkbox" id="share">
+          <span>I agree that everyone in this pact sees my totals for this goal. Heart rate and HRV always stay private.</span></label>
         <div><label class="field" for="size">Group size</label>
           <select id="size">${[2, 3, 4, 5, 6, 8, 10].map(n => `<option ${n === 6 ? "selected" : ""}>${n}</option>`).join("")}</select></div>
       </div>
@@ -378,8 +410,10 @@ async function screenNewSetup() {
     view.querySelector("#length-wrap").hidden = mode === "matched";
     view.querySelector("#reward-wrap").hidden = mode === "matched";
     view.querySelector("#create").textContent = mode === "matched" ? "Find my group" : "Make the pact";
+    const ranking = form.querySelector("input[name=ranking]:checked");
+    view.querySelector("#share-wrap").hidden = !(mode === "friends" && ranking && ranking.value === "raw");
   };
-  form.querySelectorAll("input[name=mode]").forEach(i => i.addEventListener("change", sync));
+  form.querySelectorAll("input[name=mode], input[name=ranking]").forEach(i => i.addEventListener("change", sync));
   sync();
 
   form.addEventListener("submit", async e => {
@@ -394,16 +428,20 @@ async function screenNewSetup() {
         return go("#/");
       }
       const reward = form.querySelector("input[name=reward]:checked").value;
+      const ranking = mode === "friends" ? form.querySelector("input[name=ranking]:checked").value : "improvement";
+      const share = view.querySelector("#share").checked;
+      if (ranking === "raw" && !share) throw new Error("Tick the box to share your totals, or pick another way to rank.");
       const pact = await api.post("/pacts", {
         goal_rule_id: r.rule_id,
         mode,
-        ranking_mode: mode === "friends" ? form.querySelector("input[name=ranking]:checked").value : "improvement",
+        ranking_mode: ranking,
+        share_numbers: ranking === "raw" && share,
         period_days: Number(view.querySelector("#length").value),
         max_members: mode === "friends" ? Number(view.querySelector("#size").value) : undefined,
         reward_coupon_id: reward ? Number(reward) : undefined,
         reward_is_surprise: view.querySelector("#surprise").checked,
       });
-      draft.rule = null;
+      draft.rule = null; draft.race = false;
       go(`#/pact/${pact.id}${mode === "friends" ? "?invite=1" : ""}`);
     } catch (ex) { showError(err, ex); }
   });
@@ -415,6 +453,8 @@ async function screenPact(id, params) {
   const p = await api.get(`/pacts/${id}`);
   const t = pactTiming(p);
   const best = Math.max(1, ...p.members.map(m => m.points || 0));
+  const totalText = m => m.total === null || m.total === undefined ? ""
+    : `${m.total.toLocaleString()}${p.unit ? " " + p.unit : ""}${p.total_is_average ? " a day" : ""}`;
   const pct = t.total ? Math.round((t.day / t.total) * 100) : 0;
   const reward = p.reward.hidden ? "🎁 Surprise reward, revealed when the pact ends"
     : p.reward.kind === "chosen" ? "🎁 A sponsor reward chosen by the creator"
@@ -450,12 +490,15 @@ async function screenPact(id, params) {
         <li>
           <span class="place ${m.place && m.place <= 3 ? "p" + m.place : ""}">${m.place || "–"}</span>
           <div><strong>${esc(m.display_name)}</strong>${m.is_me ? '<span class="me-tag">YOU</span>' : ""}${m.won ? " 🏆" : ""}
+            ${p.shows_numbers && totalText(m) ? `<span class="total">${esc(totalText(m))}</span>` : ""}
             <div class="bar"><span style="width:${m.points ? Math.round((m.points / best) * 100) : 0}%"></span></div></div>
-          ${m.is_me || p.mode === "solo" ? `<span class="small muted">${m.points ?? ""}</span>`
+          ${m.is_me || p.mode === "solo" ? `<span class="small muted">${p.shows_numbers ? "" : (m.points ?? "")}</span>`
             : `<button class="btn small secondary" data-cheer="${m.user_id}" data-name="${esc(m.display_name)}">Cheer</button>`}
         </li>`).join("")}</ol>
     </div>
-    <p class="privacy"><span>🔒</span><span>Members see places and points against each person's own normal. Raw health data and heart-rate variability stay private.</span></p>
+    <p class="privacy"><span>🔒</span><span>${p.shows_numbers
+      ? "Head-to-head: everyone here agreed to share their totals for this goal. Heart rate and HRV always stay private."
+      : "Members see places and points against each person's own normal. Raw health data and heart-rate variability stay private."}</span></p>
 
     <div class="stack" style="margin-top:20px">
       ${me.demo_mode && p.status !== "ended" ? '<button class="btn ghost" id="end">Demo: skip to the end</button>' : ""}
@@ -542,10 +585,14 @@ function screenJoin(code) {
           <p class="muted small">${fmtDay(p.start_date)} – ${fmtDay(p.end_date)} · ${p.member_count} of ${p.max_members} joined:
             ${p.member_names.map(esc).join(", ")}</p>
           ${p.ranking_mode ? `<p class="muted small">Ranked by: ${esc(RANKING[p.ranking_mode].name)}</p>` : ""}
-          <button class="btn" id="accept">Join this pact</button>
+          ${p.shows_numbers ? `<p class="privacy"><span>👀</span><span>This is a head-to-head race: everyone in it sees each other's totals for this goal. Heart rate and HRV always stay private.</span></p>` : ""}
+          <button class="btn" id="accept">${p.shows_numbers ? "Join and share my totals" : "Join this pact"}</button>
         </div>`;
       view.querySelector("#accept").addEventListener("click", async () => {
-        try { const joined = await api.post(`/invites/${encodeURIComponent(value)}/accept`); go(`#/pact/${joined.id}`); }
+        try {
+          const joined = await api.post(`/invites/${encodeURIComponent(value)}/accept`, { share_numbers: !!p.shows_numbers });
+          go(`#/pact/${joined.id}`);
+        }
         catch (e) { showError(err, e); }
       });
     } catch (e) { showError(err, e); view.querySelector("#preview").innerHTML = ""; }

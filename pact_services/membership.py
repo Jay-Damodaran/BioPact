@@ -7,20 +7,30 @@ from typing import Optional
 
 from sqlmodel import Session
 
-from DB.pacts_DB.models import MemberStatus, PactMember, PactStatus
+from DB.pacts_DB.models import MemberStatus, PactMember, PactMode, PactStatus, RankingMode
 from login_consent import service as consent
 from login_consent.db import session_scope
 from pact_services import store
 from pact_services.errors import PactError
 
 
+def shows_numbers(pact) -> bool:
+    """Head-to-head pacts: members see each other's real totals (e.g. miles)."""
+    return pact.ranking_mode == RankingMode.RAW and pact.mode != PactMode.SOLO
+
+
 def join(session: Session, pact_id: int, user_id: int,
-         target_value: Optional[float] = None) -> PactMember:
+         target_value: Optional[float] = None, share_numbers: bool = False) -> PactMember:
+    """share_numbers: the person agreed that members of this pact see their real totals.
+    Required for head-to-head pacts; joining one is that agreement, for that pact only."""
     pact = store.get_pact(session, pact_id)
     if pact is None:
         raise PactError("That pact doesn't exist.", 404)
     if not consent.has_consented(session, user_id):
         raise PactError("Please accept the data-sharing terms before joining a pact.", 403)
+    if shows_numbers(pact) and not share_numbers:
+        raise PactError("Everyone in this pact sees each other's totals. "
+                        "Agree to share yours to join.", 403)
 
     existing = store.get_member(session, pact_id, user_id)
     if existing and existing.status == MemberStatus.ACTIVE:

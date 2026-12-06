@@ -12,12 +12,20 @@ from typing import Optional
 
 from sqlmodel import Session, func, select
 
+from DB.bioprofiles_DB.metrics import CATALOGUE
 from DB.bioprofiles_DB.models import UserTier
 from DB.coupons_DB.models import Coupon
 from DB.goal_DB.models import GoalRule
 from DB.scores_DB.models import DailyScore, PactStanding
+from scoring_engine.rule_adapter import RuleError, parse_rule  # Jay: the one reader of rule JSON
+from scoring_engine.tiers import N_TIERS
 
 DEFAULT_PERIOD_DAYS = 7
+TOP_TIER = N_TIERS  # tiers run 1 (least active) to N_TIERS (most active)
+
+# How a metric's real numbers read on a head-to-head leaderboard ("18.2 mi").
+_UNIT_LABELS = {"miles": "mi", "minutes": "min", "kcal": "kcal", "percent": "%"}
+_COUNT_LABELS = {"steps": "steps", "workouts": "workouts", "awakenings": "awakenings"}
 
 
 class IntegrationError(ValueError):
@@ -33,6 +41,25 @@ class RuleInfo:
     trackable: bool
     period_days: int = DEFAULT_PERIOD_DAYS
     days_required: Optional[int] = None  # successful days needed; None = 5 of every 7
+    metric: Optional[str] = None  # the rule's primary metric; None if unknown
+    lower_is_better: bool = False  # True for "at most" and "stay near your usual" goals
+
+    @property
+    def private(self) -> bool:
+        """Heart rate, HRV, recovery and the like: never shown raw to another person."""
+        info = CATALOGUE.get(self.metric) if self.metric else None
+        return info.private if info else False
+
+    @property
+    def unit_label(self) -> Optional[str]:
+        info = CATALOGUE.get(self.metric) if self.metric else None
+        if info is None:
+            return None
+        if info.unit == "count":
+            return _COUNT_LABELS.get(self.metric, "sessions" if self.metric.endswith("_sessions") else "")
+        if self.lower_is_better and info.unit.startswith("minutes"):
+            return "min"
+        return _UNIT_LABELS.get(info.unit, "")
 
     def required_days(self) -> int:
         if self.days_required:
@@ -55,16 +82,30 @@ def get_rule_info(session: Session, rule_id: int) -> Optional[RuleInfo]:
         rule = gc.get_rule(rule_id)
         if rule is None:
             return None
+        metric, lower = _primary(rule.model_dump() if hasattr(rule, "model_dump") else None)
         return RuleInfo(rule_id=rule_id, title=rule.title, summary=rule.summary,
                         category=rule.category, trackable=rule.trackable,
                         period_days=rule.period_days or DEFAULT_PERIOD_DAYS,
-                        days_required=rule.days_required)
-    # Fallback: Jay's GoalRule table. rule_json is never parsed here (only Bilal's code reads it).
+                        days_required=rule.days_required, metric=metric, lower_is_better=lower)
+    # Fallback: Jay's GoalRule table. Its rule_json is read only through Jay's parse_rule.
     row = session.get(GoalRule, rule_id)
     if row is None:
         return None
+    metric, lower = _primary(row.rule_json)
     return RuleInfo(rule_id=rule_id, title=row.goal_text, summary=row.goal_text, category=None,
-                    trackable=row.measurable and row.user_approved is not False)
+                    trackable=row.measurable and row.user_approved is not False,
+                    metric=metric, lower_is_better=lower)
+
+
+def _primary(rule_json) -> tuple[Optional[str], bool]:
+    """(primary metric, lower is better) as the scoring engine sees the rule, or (None, False)."""
+    if rule_json is None:
+        return None, False
+    try:
+        spec = parse_rule(rule_json)
+    except RuleError:
+        return None, False
+    return spec.primary.metric, spec.lower_is_better
 
 
 def check_offer(session: Session, offer_id: int) -> None:
@@ -151,3 +192,23 @@ def resolve_friend_rewards(pact_id: int, standings: list[dict]) -> list[dict]:
         for s in standings
     ])
     return [o.model_dump() if hasattr(o, "model_dump") else dict(o) for o in outcomes]
+
+
+def raw_totals(session: Session, pact_id: int, lower_is_better: bool) -> dict[int, float]:
+    """user_id -> the real number a head-to-head leaderboard shows, from the scored days.
+
+    Higher-is-better goals: the total so far (e.g. miles this week), after the scoring
+    engine's caps. Lower-is-better goals: the average per day. Days with no data are
+    left out. Only for raw-ranked pacts whose members agreed to share their numbers.
+    """
+    latest: dict[tuple[int, object], DailyScore] = {}
+    rows = session.exec(select(DailyScore).where(DailyScore.pact_id == pact_id)).all()
+    for row in rows:
+        key = (row.user_id, row.day)
+        if key not in latest or row.computed_at >= latest[key].computed_at:
+            latest[key] = row
+    per_user: dict[int, list[float]] = {}
+    for (user_id, _), row in latest.items():
+        if row.raw_value is not None and not row.excused:
+            per_user.setdefault(user_id, []).append(row.points)
+    return {u: (sum(v) / len(v) if lower_is_better else sum(v)) for u, v in per_user.items()}

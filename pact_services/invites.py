@@ -74,9 +74,10 @@ def preview(session: Session, code: str, user_id: int, now: Optional[datetime] =
     return pact
 
 
-def accept(session: Session, code: str, user_id: int, now: Optional[datetime] = None) -> Pact:
+def accept(session: Session, code: str, user_id: int, now: Optional[datetime] = None,
+           share_numbers: bool = False) -> Pact:
     invite, pact = _valid_invite(session, code, user_id, now or _now())
-    membership.join(session, pact.id, user_id)
+    membership.join(session, pact.id, user_id, share_numbers=share_numbers)
     if invite.used_by is None:
         store.mark_invite_used(session, invite, user_id)
     return pact

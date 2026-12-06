@@ -68,8 +68,19 @@ def _tier_key(entry: MatchQueueEntry) -> tuple:
     return (entry.tier is None, entry.tier or 0, entry.enqueued_at, entry.id)
 
 
-def ranking_for(tiers: list[Optional[int]]) -> RankingMode:
+def ranking_for(tiers: list[Optional[int]], all_share_numbers: bool = False,
+                raw_allowed: bool = False) -> RankingMode:
+    """How a matched group is ranked.
+
+    - Everyone is in the top tier, agreed to share their numbers, and the goal isn't
+      private data: raw numbers (a straight race: most miles wins).
+    - Similar levels: improvement against each person's own normal.
+    - Mixed levels: % of target.
+    """
     known = [t for t in tiers if t is not None]
+    all_top = bool(tiers) and len(known) == len(tiers) and min(known) >= integrations.TOP_TIER
+    if all_top and all_share_numbers and raw_allowed:
+        return RankingMode.RAW
     if not known or max(known) - min(known) <= MAX_TIER_SPREAD_FOR_IMPROVEMENT:
         return RankingMode.IMPROVEMENT
     return RankingMode.COMPLETION
@@ -84,6 +95,8 @@ def run(session: Session, today: date, min_size: int = MIN_GROUP,
 
     new_pacts: list[int] = []
     for goal_rule_id, entries in by_goal.items():
+        rule = integrations.get_rule_info(session, goal_rule_id)
+        raw_allowed = bool(rule and rule.metric and not rule.private and not rule.lower_is_better)
         # Drop anyone who withdrew consent since joining the queue.
         entries = [e for e in entries if consent.has_consented(session, e.user_id)]
         entries.sort(key=_tier_key)
@@ -91,12 +104,13 @@ def run(session: Session, today: date, min_size: int = MIN_GROUP,
         for size in group_sizes(len(entries), min_size, max_size):
             group = entries[start:start + size]
             start += size
+            sharing = all(consent.shares_raw_values(session, e.user_id) for e in group)
+            ranking = ranking_for([e.tier for e in group], sharing, raw_allowed)
             pact = creation.create_pact(
                 session, creator_id=group[0].user_id, goal_rule_id=goal_rule_id,
-                mode=PactMode.MATCHED, today=today, max_members=size,
-                ranking_mode=ranking_for([e.tier for e in group]))
+                mode=PactMode.MATCHED, today=today, max_members=size, ranking_mode=ranking)
             for entry in group:
-                membership.join(session, pact.id, entry.user_id)
+                membership.join(session, pact.id, entry.user_id, share_numbers=sharing)
                 store.mark_matched(session, entry, pact.id)
             new_pacts.append(pact.id)
     return new_pacts

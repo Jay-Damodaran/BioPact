@@ -2,6 +2,11 @@
 A solo pact is just create_pact(mode="solo"); the caller then adds the creator with
 membership.join.
 
+Head-to-head pacts ("who runs the most miles this week") use ranking_mode=raw: members
+are ranked by their real numbers and see each other's totals, so everyone agrees to
+that when they join (membership.join). Raw ranking is never allowed on private metrics
+(heart rate, HRV, recovery).
+
 Start dates: solo and matched pacts start today (everyone is already in). Friend pacts
 start tomorrow by default so friends have time to join.
 """
@@ -39,6 +44,10 @@ def create_pact(
         raise PactError("We couldn't find that goal. Create it again.", 404)
     if not rule.trackable:
         raise PactError("This goal can't be tracked with the wristband, so it can't become a pact.")
+
+    if ranking_mode == RankingMode.RAW and rule.private:
+        raise PactError("This goal uses private health data, so it can't be a head-to-head race. "
+                        "Try \"Beat your normal\" instead.")
 
     if mode == PactMode.SOLO:
         size = 1

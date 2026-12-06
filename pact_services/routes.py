@@ -1,7 +1,9 @@
 """FastAPI endpoints only, with no logic. They call the modules above.
 
 Each endpoint opens its own session and commits before replying, so the next request
-always sees the change. Leaderboards show places and points only, never raw values.
+always sees the change. Leaderboards show places and points only, except in head-to-head
+pacts, where every member agreed on joining to show their real totals (never for private
+metrics such as heart rate or HRV).
 """
 from contextlib import contextmanager
 from datetime import date
@@ -45,6 +47,8 @@ def _pact_view(session: Session, pact: Pact, me: int) -> dict:
     names = users.display_names(session, [m.user_id for m in member_list])
     place = settlement.places(session, pact.id)
     points = {s.user_id: s.total for s in integrations.latest_standings(session, pact.id)}
+    numbers = membership.shows_numbers(pact) and rule is not None and not rule.private
+    totals = integrations.raw_totals(session, pact.id, rule.lower_is_better) if numbers else {}
     ended = pact.status == PactStatus.ENDED
     hidden = pact.reward_is_surprise and not ended
     winners = {g.user_id for g in store.grants_for_pact(session, pact.id)} if ended else set()
@@ -53,6 +57,7 @@ def _pact_view(session: Session, pact: Pact, me: int) -> dict:
         ({"user_id": m.user_id, "display_name": names.get(m.user_id, "Member"),
           "is_me": m.user_id == me, "place": place.get(m.user_id),
           "points": round(points[m.user_id], 1) if m.user_id in points else None,
+          "total": round(totals[m.user_id], 1) if m.user_id in totals else None,
           "won": m.user_id in winners}
          for m in member_list),
         key=lambda r: (r["place"] is None, r["place"] or 0, r["display_name"]))
@@ -65,6 +70,9 @@ def _pact_view(session: Session, pact: Pact, me: int) -> dict:
         "mode": pact.mode.value,
         "status": pact.status.value,
         "ranking_mode": pact.ranking_mode.value if pact.ranking_mode else None,
+        "shows_numbers": membership.shows_numbers(pact),  # joining means sharing your totals
+        "unit": rule.unit_label if (numbers and rule) else None,
+        "total_is_average": bool(numbers and rule.lower_is_better),
         "start_date": pact.start_date.isoformat(),
         "end_date": pact.end_date.isoformat(),
         "max_members": pact.max_members,
@@ -102,6 +110,11 @@ class CreatePactBody(BaseModel):
     reward_coupon_id: Optional[int] = None
     reward_is_surprise: bool = False
     target_value: Optional[float] = None
+    share_numbers: bool = False  # head-to-head pacts: members see each other's totals
+
+
+class AcceptBody(BaseModel):
+    share_numbers: bool = False
 
 
 class TargetBody(BaseModel):
@@ -125,7 +138,7 @@ def create_pact(body: CreatePactBody, me: int = Depends(current_user)):
             ranking_mode=body.ranking_mode, start_date=body.start_date,
             period_days=body.period_days, max_members=body.max_members,
             reward_coupon_id=body.reward_coupon_id, reward_is_surprise=body.reward_is_surprise)
-        membership.join(session, pact.id, me, body.target_value)
+        membership.join(session, pact.id, me, body.target_value, share_numbers=body.share_numbers)
         lifecycle.start_if_due(session, pact, today)
         return _pact_view(session, pact, me)
 
@@ -166,14 +179,15 @@ def preview_invite(code: str, me: int = Depends(current_user)):
         view = _pact_view(session, pact, me)
         # Before joining, show the goal and who's in, but not the leaderboard.
         return {k: view[k] for k in ("id", "title", "summary", "mode", "start_date", "end_date",
-                                     "member_count", "max_members", "reward", "ranking_mode")} | {
+                                     "member_count", "max_members", "reward", "ranking_mode",
+                                     "shows_numbers")} | {
             "member_names": [m["display_name"] for m in view["members"]]}
 
 
 @router.post("/invites/{code}/accept")
-def accept_invite(code: str, me: int = Depends(current_user)):
+def accept_invite(code: str, body: Optional[AcceptBody] = None, me: int = Depends(current_user)):
     with _db() as session:
-        pact = invites.accept(session, code, me)
+        pact = invites.accept(session, code, me, share_numbers=bool(body and body.share_numbers))
         return _pact_view(session, pact, me)
 
 

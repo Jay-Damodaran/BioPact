@@ -11,4 +11,4 @@ The best part? Versatility, you can choose any wellness goal from sleep consiste
 1. Python 3.11+: `python3 -m venv .venv && source .venv/bin/activate`
 2. `pip install -r requirements.txt`
 3. `cp .env.example .env`, then paste in the keys shared in the team chat. Never commit `.env`.
-4. Read `ROLES.md` (who owns which folder), `ARCHITECTURE.md` (call graph and data flow) and `CLAUDE.md` (rules for coding agents).
+4. Read `ROLES.md` (who owns which folder) and `ARCHITECTURE.md` (call graph and data flow)

@@ -33,7 +33,7 @@ def test_creates_every_pact_once_and_scores_them(engine):
     assert all(o.pact_id for o in first), [o.note for o in first]
     again = demo.seed_pacts(engine, ANCHOR)
     assert [o.pact_id for o in again] == [o.pact_id for o in first]
-    assert all(o.note == "already there" for o in again if o.key != "last-week-steps")
+    assert all(o.note == "already there" for o in again if o.key != "maya-won-steps")
     with session_scope(engine) as s:
         pacts = s.exec(select(Pact)).all()
         assert len(pacts) == len(demo.PLANS)

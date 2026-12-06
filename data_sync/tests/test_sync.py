@@ -89,12 +89,16 @@ def test_workouts_written_only_on_worn_days(engine):
                               workouts_ms={"sb-1": [dec4_evening, dec4_evening + 1]})
     sync_all(engine, client, today=TODAY, days_back=5, tz_name=TZ)
     workouts = {day: v for _, day, _, v in metrics(engine, "workouts")}
+    minutes = {day: v for _, day, _, v in metrics(engine, "workout_minutes")}
     assert workouts == {TODAY - timedelta(days=1): 2, TODAY: 0}
+    assert minutes == {TODAY - timedelta(days=1): 60, TODAY: 0}  # 2 x 1800 s active
+    gym = {day: v for _, day, _, v in metrics(engine, "gym_sessions")}
+    assert gym == {TODAY - timedelta(days=1): 2, TODAY: 0}
 
 
 def test_endpoint_failures_are_counted_not_fatal(engine):
     client = fakes.FakeClient({"sb-1": last_n_days(2)}, fail={"sleep", "activities"})
     report = sync_all(engine, client, today=TODAY, days_back=2, tz_name=TZ)
     assert report.errors == 3  # 2 sleep days + activities
-    assert metrics(engine, "steps") and not metrics(engine, "sleep_duration_h")
+    assert metrics(engine, "steps") and not metrics(engine, "sleep_duration_min")
     assert not metrics(engine, "workouts")  # unknown, so not written as 0

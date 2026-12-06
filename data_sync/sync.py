@@ -79,16 +79,17 @@ def _local_midnight_ms(day: date, tz: ZoneInfo) -> int:
 
 def _add_workouts(client: SensorBioClient, sb_id: str, by_day: dict[date, extract.Metrics],
                   tz_name: str) -> tuple[dict[date, extract.Metrics], int]:
-    """Adds a workout count to every day that has other data (the band was worn)."""
+    """Adds activity metrics (workouts, meditation, per type) to every worn day."""
     tz = ZoneInfo(tz_name)
     since = _local_midnight_ms(min(by_day), tz)
     until = _local_midnight_ms(max(by_day) + timedelta(days=1), tz)
     try:
-        counts = extract.count_workouts(client.activities(sb_id, since, until), tz_name)
+        activity = extract.summarise_activities(client.activities(sb_id, since, until), tz_name)
     except SensorBioError as exc:
         log.warning("%s (activities)", exc)
         return by_day, 1
-    return {day: {**m, "workouts": float(counts.get(day, 0))} for day, m in by_day.items()}, 0
+    return {day: {**m, **activity.get(day, extract.empty_activity_day())}
+            for day, m in by_day.items()}, 0
 
 
 def sync_user(engine: Engine, client: SensorBioClient, sb_id: str, name: str, today: date,

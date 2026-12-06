@@ -20,16 +20,17 @@ def sleep_session(start_ms, end_ms, light=240, deep=90, rem=80, onset_ms=None, w
             "light_sleep_mins": light, "deep_sleep_mins": deep, "rem_sleep_mins": rem,
             "fall_asleep_mins": 12, "arousal_count": 3,
             "sleep_onset": onset_ms or start_ms, "wakeup_time": wake_ms or end_ms,
-            "biometrics": {"resting_bpm": 55, "resting_hrv": 62}}
+            "avg_heart_rate": 58, "awake_time_mins": 20,
+            "biometrics": {"resting_bpm": 55, "resting_hrv": 62, "hrv": 48, "spo2": 96, "brpm": 14}}
 
 
 def sleep(*sessions) -> dict:
     return {"data": list(sessions)}
 
 
-def steps(count=8000, distance=3.5, duration_s=3600) -> dict:
+def steps(count=8000, distance=3.5, duration_s=3600, distance_unit="miles") -> dict:
     return {"date": "2026-12-03", "granularity": "day", "metrics": [
-        {"type": "Steps", "value": count}, {"type": "Distance", "value": distance},
+        {"type": "Steps", "value": count}, {"type": "Distance", "value": distance, "unit": distance_unit},
         {"type": "Duration", "value": duration_s}, {"type": "Calories", "value": 300}]}
 
 
@@ -37,7 +38,8 @@ def calories(total=2200, active=500, workout=200) -> dict:
     return {"metrics": [{"type": "Total Calories", "value": total},
                         {"type": "Active Calories", "value": active},
                         {"type": "Workout Calories", "value": workout},
-                        {"type": "Resting Calories", "value": 1500}]}
+                        {"type": "Resting Calories", "value": 1500},
+                        {"type": "Step Calories", "value": 300}]}
 
 
 class FakeClient:
@@ -80,5 +82,6 @@ class FakeClient:
         if "activities" in self.fail:
             from data_sync.client import SensorBioError
             raise SensorBioError("/v1/activities", 500)
-        return [{"name": "Gym Workout", "timestamp": t} for t in self.workouts_ms.get(uid, [])
-                if since_ms <= t < until_ms]
+        return [{"name": "Gym Workout", "timestamp": t,
+                 "activities": [{"active_time": 1800, "duration": 2000}]}
+                for t in self.workouts_ms.get(uid, []) if since_ms <= t < until_ms]

@@ -84,12 +84,17 @@ def _baselines(spec: ScoringSpec, history: Mapping[str, Series],
     return out
 
 
-def _counted_primary(spec: ScoringSpec, day: date, value: float, load_history: Series,
-                     target: Optional[float]) -> tuple[float, bool]:
-    """The primary value after the load cap and score cap. The cap never sits below the target."""
+def _counted_primary(spec: ScoringSpec, mode: RankingMode, day: date, value: float,
+                     load_history: Series, target: Optional[float]) -> tuple[float, bool]:
+    """The primary value after the load cap and score cap. Neither ever blocks the goal itself.
+
+    The load cap applies only to raw and improvement ranking: in completion, going past
+    the goal already earns nothing.
+    """
     counted = value
-    if spec.load_cap:
-        counted = load_capped_value(day, counted, load_history)
+    if spec.load_cap and mode is not RankingMode.COMPLETION:
+        goal_week = (target or 0.0) * spec.days_required * 7 / spec.period_days
+        counted = load_capped_value(day, counted, load_history, goal_week)
     if spec.cap is not None and not spec.lower_is_better:
         counted = min(counted, max(spec.cap, target or 0.0))
     return counted, counted != value
@@ -118,7 +123,7 @@ def _score_day(spec: ScoringSpec, mode: RankingMode, day: date, day_values: Mapp
                baselines: Mapping[str, BaselineStats], improvement_base: Optional[BaselineStats],
                load_history: Series) -> DayResult:
     primary = spec.primary
-    counted, capped = _counted_primary(spec, day, day_values[primary.metric], load_history,
+    counted, capped = _counted_primary(spec, mode, day, day_values[primary.metric], load_history,
                                        target_value(primary, baselines.get(primary.metric)))
     checked = {**day_values, primary.metric: counted}
     shares = [condition_share(c, checked[c.metric], baselines.get(c.metric)) for c in spec.conditions]

@@ -65,3 +65,12 @@ def test_excused_limit_resets_each_week():
 
 def test_no_recovery_data_means_no_excuse():
     assert excused_days([DAY], {DAY: False}, {}) == frozenset()
+
+
+def test_load_cap_never_allows_less_than_the_goal():
+    # 28 days: 7 workouts in days 7-28 plus 3 in the last six days = 10, so 2.5 a week
+    week_so_far = {DAY - timedelta(days=i): (1.0 if i in (1, 3, 5) or (i >= 7 and i % 7 in (0, 3)) else 0.0)
+                   for i in range(1, 29)}
+    assert load_capped_value(DAY, 1.0, week_so_far) == pytest.approx(0.75)  # 1.5 x 2.5 - 3 done
+    assert load_capped_value(DAY, 1.0, week_so_far, goal_week=4.0) == 1.0  # the goal's 4th workout counts
+    assert load_capped_value(DAY, 2.0, week_so_far, goal_week=4.0) == 1.0  # but nothing beyond it

@@ -94,7 +94,8 @@ struct ComposeGoalSheet: View {
     }
 }
 
-/// Start a pact from a goal: who with, how first place is decided, and the reward.
+/// Start a pact from a goal: friends (invite codes), solo, or matched with strangers at
+/// your level; how first place is decided; and the reward.
 struct StartPactSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -103,6 +104,9 @@ struct StartPactSheet: View {
     @State private var ranking: RankingMode = .improvement
     @State private var surprise = true
     @State private var working = false
+    @State private var error: String?
+
+    private var matching: Bool { mode == "Match me" }
 
     var body: some View {
         ScrollView {
@@ -113,7 +117,7 @@ struct StartPactSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Who's in?").font(.system(size: 20, weight: .semibold))
                     HStack(spacing: 10) {
-                        ForEach(["Friends", "Solo"], id: \.self) { option in
+                        ForEach(["Friends", "Solo", "Match me"], id: \.self) { option in
                             Button { mode = option } label: {
                                 Text(option)
                                     .font(.system(size: 17, weight: .medium))
@@ -127,44 +131,57 @@ struct StartPactSheet: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("How is first place decided?").font(.system(size: 20, weight: .semibold))
-                    ForEach(RankingMode.allCases) { option in
-                        Button { ranking = option } label: {
-                            HStack(alignment: .top, spacing: 14) {
-                                Image(systemName: ranking == option ? "largecircle.fill.circle" : "circle")
-                                    .font(.system(size: 22))
-                                    .foregroundStyle(ranking == option ? Palette.red : Palette.tertiary)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(option.label).font(.system(size: 18, weight: .semibold))
-                                    Text(option.detail).font(.system(size: 15)).foregroundStyle(Palette.secondary)
-                                        .multilineTextAlignment(.leading)
+                Text(modeHint).font(.system(size: 15)).foregroundStyle(Palette.secondary).padding(.top, -12)
+
+                if !matching {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("How is first place decided?").font(.system(size: 20, weight: .semibold))
+                        ForEach(RankingMode.allCases) { option in
+                            Button { ranking = option } label: {
+                                HStack(alignment: .top, spacing: 14) {
+                                    Image(systemName: ranking == option ? "largecircle.fill.circle" : "circle")
+                                        .font(.system(size: 22))
+                                        .foregroundStyle(ranking == option ? Palette.red : Palette.tertiary)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(option.label).font(.system(size: 18, weight: .semibold))
+                                        Text(option.detail).font(.system(size: 15)).foregroundStyle(Palette.secondary)
+                                            .multilineTextAlignment(.leading)
+                                    }
+                                    Spacer(minLength: 0)
                                 }
-                                Spacer(minLength: 0)
+                                .foregroundStyle(Palette.ink)
+                                .padding(16)
+                                .card(radius: 16, stroke: ranking == option ? Palette.ink : Palette.hairline, shadow: false)
                             }
-                            .foregroundStyle(Palette.ink)
-                            .padding(16)
-                            .card(radius: 16, stroke: ranking == option ? Palette.ink : Palette.hairline, shadow: false)
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+
+                    Toggle(isOn: $surprise) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Surprise reward").font(.system(size: 19, weight: .semibold))
+                            Text("The winner opens a sponsor reward picked to fit the goal.")
+                                .font(.system(size: 15)).foregroundStyle(Palette.secondary)
+                        }
+                    }
+                    .tint(Palette.red)
                 }
 
-                Toggle(isOn: $surprise) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Surprise reward").font(.system(size: 19, weight: .semibold))
-                        Text("The winner opens a sponsor reward picked to fit the goal.")
-                            .font(.system(size: 15)).foregroundStyle(Palette.secondary)
-                    }
-                }
-                .tint(Palette.red)
+                if let error { NoticeBanner(text: error) }
 
-                PillButton(title: working ? "Starting…" : "Start pact", fullWidth: true) {
+                PillButton(title: working ? "Working…" : (matching ? "Find a match" : "Start pact"), fullWidth: true) {
                     Task {
                         working = true
-                        let ok = await model.startPact(goal: goal, mode: mode, ranking: ranking, surprise: surprise)
+                        error = nil
+                        model.notice = nil
+                        let ok: Bool
+                        if matching {
+                            ok = await model.joinMatchQueue(goal: goal)
+                        } else {
+                            ok = await model.startPact(goal: goal, mode: mode, ranking: ranking, surprise: surprise)
+                        }
                         working = false
-                        if ok { dismiss() }
+                        if ok { dismiss() } else { error = model.notice ?? "That didn't work. Try again." }
                     }
                 }
                 .disabled(working)
@@ -176,5 +193,15 @@ struct StartPactSheet: View {
         .background(Color.white)
         .presentationDetents([.large])
         .preferredColorScheme(.light)
+    }
+}
+
+extension StartPactSheet {
+    var modeHint: String {
+        switch mode {
+        case "Friends": return "Starts tomorrow. Invite friends with a code from the Pact tab before then."
+        case "Solo": return "Just you against your own normal."
+        default: return "We group you with 4–6 people at a similar level who picked the same goal."
+        }
     }
 }

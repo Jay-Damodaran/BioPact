@@ -52,6 +52,12 @@ struct RootView: View {
         // Every screen sets its own colours, so nothing else changes.
         .preferredColorScheme(tab == .pact ? .dark : .light)
         .sheet(isPresented: $composing) { ComposeGoalSheet() }
+        // Screens ask for a tab switch (e.g. "show the pact you just started") through the model.
+        .onChange(of: model.requestedTab) { _, requested in
+            guard let requested else { return }
+            tab = requested
+            model.requestedTab = nil
+        }
         .task { await model.refresh() }
     }
 }

@@ -11,6 +11,7 @@ struct PactView: View {
     @State private var joining = false
     @State private var inviteCodes: [Int: String] = [:]  // pact id -> code made this session
     @State private var gettingCode = false
+    @State private var confirmingLeave = false
 
     private var pact: Pact? {
         model.pacts.first { $0.id == model.selectedPactID } ?? model.pacts.first
@@ -50,7 +51,8 @@ struct PactView: View {
         VStack(alignment: .leading, spacing: 22) {
             Menu {
                 ForEach(model.pacts) { other in
-                    Button(other.title) { model.selectedPactID = other.id }
+                    // Several pacts can share a goal's title, so say which one each is.
+                    Button("\(other.title) · \(other.mode), \(other.timeLeftText)") { model.selectedPactID = other.id }
                 }
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
@@ -222,6 +224,19 @@ struct PactView: View {
             Text(pact.summary)
                 .font(.system(size: 17))
                 .foregroundStyle(Palette.secondary)
+
+            Button { confirmingLeave = true } label: {
+                Label("Leave this pact", systemImage: "rectangle.portrait.and.arrow.right")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Palette.red)
+            }
+            .buttonStyle(.plain)
+            .confirmationDialog("Leave \(pact.title)?", isPresented: $confirmingLeave, titleVisibility: .visible) {
+                Button("Leave pact", role: .destructive) { Task { await model.leavePact(pact) } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("It disappears from your pacts and you stop being scored. You can't rejoin it.")
+            }
         }
         .padding(.horizontal, Metrics.side)
         .padding(.top, 28)

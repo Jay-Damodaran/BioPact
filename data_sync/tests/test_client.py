@@ -104,3 +104,9 @@ def test_activities_follow_pages_and_filter_window():
 def test_activities_stop_when_no_next_link():
     client, _ = make_client(lambda r: httpx.Response(200, json={"data": [], "links": {}}))
     assert list(client.activities("u1", 0, 100)) == []
+
+
+def test_request_url_loggers_are_silenced():
+    import logging
+    import data_sync.client  # noqa: F401
+    assert all(logging.getLogger(n).getEffectiveLevel() >= logging.WARNING for n in ("httpx", "httpcore"))

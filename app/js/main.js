@@ -228,6 +228,10 @@ async function screenHome() {
             <span class="muted small">${q.waiting_count} of ${q.needed} people ready. We match people at a similar level.</span></div>
           <button class="btn small ghost" data-unqueue="${q.goal_rule_id}">Cancel</button>
         </div>`).join("")}</div>` : ""}
+    <a class="card replay-link" href="#/replay">
+      <span class="replay-icon">🔁</span>
+      <span><strong>Season replay</strong><span class="muted small">Same real data, three ways to rank it.</span></span>
+    </a>
     <p class="section-title">Active pacts</p>
     ${active.length ? `<div class="stack">${active.map(pactCard).join("")}</div>` : `
       <div class="card empty"><div class="big">🤝</div><p>No pacts yet.</p>
@@ -627,6 +631,55 @@ async function openCheer(pactId, toUserId, name) {
   s.el.querySelector("#send").addEventListener("click", () => send({ text: s.el.querySelector("#cheer-text").value }));
 }
 
+// --- Season replay (Jay's scoring_engine.routes) ---------------------------------
+
+const REPLAY_MODES = [
+  { key: "raw", name: "Raw numbers", text: "Most wins. Rewards whoever is already fittest." },
+  { key: "completion", name: "% of the goal", text: "Did you hit the target? Ties are common." },
+  { key: "improvement", name: "Beat your normal", text: "Ranked against your own usual. Anyone can win." },
+];
+
+function replayScore(row) {
+  if (row.total === null || row.total === undefined) return "no data";
+  const n = Number(row.total);
+  if (/SD/.test(row.unit)) return `${n > 0 ? "+" : ""}${n.toFixed(1)} vs. their normal`;
+  if (/%/.test(row.unit)) return `${Math.round(n)}% of goal`;
+  const unit = row.unit.replace(" per day", "/day");
+  return `${Math.round(n).toLocaleString()} ${unit}`;
+}
+
+async function screenReplay(params) {
+  const goal = params.get("goal") || "steps";
+  const withDemo = params.get("demo") === "1";
+  const [goals, r] = await Promise.all([
+    api.get("/replay/goals"),
+    api.get(`/replay?goal=${encodeURIComponent(goal)}&days=6${withDemo ? "&with_demo=true" : ""}`),
+  ]);
+  const link = (g, d) => `#/replay?goal=${encodeURIComponent(g)}${d ? "&demo=1" : ""}`;
+  render(`
+    <p class="eyebrow">Season replay</p>
+    <h1>${r.winners_differ ? "Same data, different winners" : "Same data, three rankings"}</h1>
+    <p class="muted">${esc(r.goal)}: real wristband data from ${r.people} people,
+      ${esc(fmtDay(r.start))} – ${esc(fmtDay(r.end))}. Only the way of ranking changes.</p>
+    <div class="chips">${Object.entries(goals).map(([k, label]) => `
+      <a class="chip ${k === goal ? "on" : ""}" href="${link(k, withDemo)}">${esc(label)}</a>`).join("")}
+      <a class="chip ${withDemo ? "on" : ""}" href="${link(goal, !withDemo)}">${withDemo ? "✓ " : ""}Include demo people</a></div>
+    <div class="replay-grid">${REPLAY_MODES.map(m => {
+      const rows = (r.rankings[m.key] || []).slice(0, 5);
+      const winners = r.winners[m.key] || [];
+      return `
+      <div class="card stack replay-col">
+        <div><p class="tag">${esc(m.name)}</p><p class="muted small">${esc(m.text)}</p></div>
+        <div class="replay-winner"><span>🏆</span><strong>${esc(winners.join(" & ") || "Nobody yet")}</strong></div>
+        <ol class="replay-list">${rows.map(row => `
+          <li><span class="place ${row.rank <= 3 ? "p" + row.rank : ""}">${row.rank}</span>
+            <span class="replay-name">${esc(row.name)}</span>
+            <span class="muted small">${esc(replayScore(row))}</span></li>`).join("")}</ol>
+      </div>`;
+    }).join("")}</div>
+    <p class="privacy"><span>🔒</span><span>Real people appear only as “Participant N”. Heart rate, HRV and recovery are never shown.</span></p>`);
+}
+
 // --- Join with a code -------------------------------------------------------------
 
 function screenJoin(code) {
@@ -710,7 +763,7 @@ async function route() {
   const [path, query] = (location.hash.replace(/^#/, "") || "/").split("?");
   const params = new URLSearchParams(query || "");
   const parts = path.split("/").filter(Boolean);
-  const tab = { "": "home", pact: "home", new: "new", join: "join", wallet: "wallet" }[parts[0] || ""];
+  const tab = { "": "home", pact: "home", replay: "home", new: "new", join: "join", wallet: "wallet" }[parts[0] || ""];
   document.querySelectorAll(".tabbar a").forEach(a => a.classList.toggle("active", a.dataset.tab === tab));
 
   if (me === null) await loadMe();
@@ -736,6 +789,7 @@ async function route() {
       case "pact": return await screenPact(parts[1], params);
       case "join": return screenJoin(parts[1]);
       case "wallet": return await screenWallet();
+      case "replay": return await screenReplay(params);
       default: return go("#/");
     }
   } catch (e) {

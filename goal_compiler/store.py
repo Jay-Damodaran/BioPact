@@ -1,85 +1,60 @@
-"""All reads and writes to goal_DB (compiled rules, the saved-rule cache, approval flags).
+"""All reads and writes of compiled goal rules: the saved-rule cache and approval flags.
 
-goal_compiler is the only module that writes goal_DB. Other modules read rules through
-goal_compiler.get_rule(), not by querying the table.
+The table is Jay's `GoalRule` model (`DB/goal_DB/models.py`) in the one database file.
+goal_compiler is its only writer. Other modules load a rule with goal_compiler.service.get_rule();
+the scoring engine reads `rule_json` only through its rule adapter.
 
-The table lives in configs.GOAL_DB_PATH. Jay owns the DB folder; if he moves table
-models into DB/goal_DB, this file is the only one that changes.
+Column use:
+    goal_text         what the user typed
+    normalized_text   the cache lookup key (service.normalize_goal)
+    rule_json         a schema.Rule as JSON (status and category live inside it)
+    measurable        True when the rule can be tracked (status ok / unsafe_softened)
+    user_approved     None = waiting for the user, True = approved, False = rejected
+    rejection_note    why the user rejected it; shown to the compiler next time
 """
-from datetime import datetime, timezone
 from typing import List, Optional
 
-from sqlalchemy import event
-from sqlmodel import Field, Session, SQLModel, create_engine, select
+from pydantic import ValidationError
+from sqlalchemy.engine import Engine
+from sqlmodel import Session, select
 
-import configs
+from DB.engine import get_engine as database_engine
+from DB.engine import init_db
+from DB.goal_DB.models import GoalRule
 from goal_compiler.schema import Rule
 
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
+_engine: Optional[Engine] = None
 
 
-class GoalRuleRow(SQLModel, table=True):
-    __tablename__ = "goal_rules"
-
-    id: Optional[int] = Field(default=None, primary_key=True)
-    goal_text: str
-    normalized_goal: str = Field(index=True)
-    status: str
-    category: str
-    rule_json: str
-    source: str  # seed | compiled | precheck
-    user_approved: Optional[bool] = Field(default=None)  # None = waiting for the user
-    feedback: str = ""  # why a user rejected it; shown to the compiler next time
-    times_used: int = 0
-    model: str = ""
-    created_at: datetime = Field(default_factory=_now)
-    updated_at: datetime = Field(default_factory=_now)
-
-    def rule(self) -> Rule:
-        return Rule.model_validate_json(self.rule_json)
-
-
-_engine = None
-
-
-def _sqlite_pragmas(dbapi_connection, _record):
-    cur = dbapi_connection.cursor()
-    cur.execute("PRAGMA journal_mode=WAL")
-    cur.execute("PRAGMA foreign_keys=ON")
-    cur.close()
-
-
-def make_engine(url: Optional[str] = None):
-    if url is None:
-        configs.GOAL_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-        url = f"sqlite:///{configs.GOAL_DB_PATH}"
-    engine = create_engine(url, connect_args={"check_same_thread": False})
-    event.listen(engine, "connect", _sqlite_pragmas)
-    return engine
-
-
-def get_engine():
-    global _engine
+def get_engine() -> Engine:
     if _engine is None:
-        use_engine(make_engine())
+        use_engine(database_engine())
     return _engine
 
 
-def use_engine(engine) -> None:
-    """Point this module at a database (tests pass an in-memory one) and create its table."""
+def use_engine(engine: Engine) -> None:
+    """Point this module at a database (tests pass an in-memory one) and create missing tables."""
     global _engine
     _engine = engine
-    SQLModel.metadata.create_all(engine, tables=[GoalRuleRow.__table__])
+    init_db(engine)
 
 
-def save_rule(goal_text: str, normalized: str, rule: Rule, source: str, model: str = "",
-              user_approved: Optional[bool] = None) -> GoalRuleRow:
-    row = GoalRuleRow(
-        goal_text=goal_text, normalized_goal=normalized, status=rule.status, category=rule.category,
-        rule_json=rule.model_dump_json(), source=source, model=model, user_approved=user_approved,
-    )
+def rule_of(row: GoalRule) -> Optional[Rule]:
+    """The row's rule, or None if its JSON isn't a valid Rule (e.g. a hand-made test row)."""
+    try:
+        return Rule.model_validate_json(row.rule_json)
+    except ValidationError:
+        return None
+
+
+def _usable(row: GoalRule) -> bool:
+    rule = rule_of(row)
+    return rule is not None and rule.trackable
+
+
+def save_rule(goal_text: str, normalized: str, rule: Rule, user_approved: Optional[bool] = None) -> GoalRule:
+    row = GoalRule(goal_text=goal_text, normalized_text=normalized, rule_json=rule.model_dump_json(),
+                   measurable=rule.trackable, user_approved=user_approved)
     with Session(get_engine()) as s:
         s.add(row)
         s.commit()
@@ -87,60 +62,58 @@ def save_rule(goal_text: str, normalized: str, rule: Rule, source: str, model: s
         return row
 
 
-def get_row(rule_id: int) -> Optional[GoalRuleRow]:
+def get_row(rule_id: int, session: Optional[Session] = None) -> Optional[GoalRule]:
+    """The saved rule, or None. Pass the caller's session to read inside its transaction."""
+    if session is not None:
+        row = session.get(GoalRule, rule_id)
+        return row if row is not None and rule_of(row) is not None else None
     with Session(get_engine()) as s:
-        return s.get(GoalRuleRow, rule_id)
+        row = s.get(GoalRule, rule_id)
+        return row if row is not None and rule_of(row) is not None else None
 
 
-def find_reusable(normalized: str) -> Optional[GoalRuleRow]:
-    """A saved rule for exactly this goal that nobody rejected: approved first, then most used."""
+def find_reusable(normalized: str) -> Optional[GoalRule]:
+    """A saved, trackable rule for exactly this goal that nobody rejected: approved first, then newest."""
     with Session(get_engine()) as s:
-        rows = s.exec(
-            select(GoalRuleRow).where(GoalRuleRow.normalized_goal == normalized)
-        ).all()
-    usable = [r for r in rows if r.user_approved is not False and r.status in ("ok", "unsafe_softened")]
-    usable.sort(key=lambda r: (r.user_approved is True, r.times_used, r.id), reverse=True)
+        rows = s.exec(select(GoalRule).where(GoalRule.normalized_text == normalized)).all()
+    usable = [r for r in rows if r.user_approved is not False and _usable(r)]
+    usable.sort(key=lambda r: (r.user_approved is True, r.id), reverse=True)
     return usable[0] if usable else None
 
 
-def list_rows(approved_only: bool = False, limit: int = 200) -> List[GoalRuleRow]:
+def list_rows(approved_only: bool = False, limit: int = 200) -> List[GoalRule]:
     with Session(get_engine()) as s:
-        q = select(GoalRuleRow).order_by(GoalRuleRow.id.desc()).limit(limit)
+        q = select(GoalRule).order_by(GoalRule.id.desc()).limit(limit)
         if approved_only:
-            q = q.where(GoalRuleRow.user_approved == True)  # noqa: E712 (SQL comparison)
-        return list(s.exec(q).all())
+            q = q.where(GoalRule.user_approved == True)  # noqa: E712 (SQL comparison)
+        return [r for r in s.exec(q).all() if rule_of(r) is not None]
 
 
 def rejection_notes(normalized: str, limit: int = 5) -> List[str]:
     """Why users rejected earlier rules for this goal, newest first."""
     with Session(get_engine()) as s:
         rows = s.exec(
-            select(GoalRuleRow)
-            .where(GoalRuleRow.normalized_goal == normalized, GoalRuleRow.user_approved == False)  # noqa: E712
-            .order_by(GoalRuleRow.id.desc())
+            select(GoalRule)
+            .where(GoalRule.normalized_text == normalized, GoalRule.user_approved == False)  # noqa: E712
+            .order_by(GoalRule.id.desc())
             .limit(limit)
         ).all()
-    return [f"Rejected rule: {r.rule().summary} Reason: {r.feedback or 'no reason given'}" for r in rows]
+    notes = []
+    for r in rows:
+        rule = rule_of(r)
+        if rule is not None:
+            notes.append(f"Rejected rule: {rule.summary} Reason: {r.rejection_note or 'no reason given'}")
+    return notes
 
 
-def set_approval(rule_id: int, approved: bool, feedback: str = "") -> Optional[GoalRuleRow]:
+def set_approval(rule_id: int, approved: bool, note: str = "") -> Optional[GoalRule]:
     with Session(get_engine()) as s:
-        row = s.get(GoalRuleRow, rule_id)
-        if row is None:
+        row = s.get(GoalRule, rule_id)
+        if row is None or rule_of(row) is None:
             return None
         row.user_approved = approved
-        row.feedback = feedback
-        row.updated_at = _now()
+        row.rejection_note = None if approved else (note or None)
         s.add(row)
         s.commit()
         s.refresh(row)
         return row
-
-
-def mark_used(rule_id: int) -> None:
-    with Session(get_engine()) as s:
-        row = s.get(GoalRuleRow, rule_id)
-        if row is not None:
-            row.times_used += 1
-            s.add(row)
-            s.commit()

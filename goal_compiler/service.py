@@ -2,7 +2,7 @@
 
 Public functions (other modules use only these):
     compile_goal(goal_text, research=False) -> CompileResult
-    get_rule(rule_id) -> Rule | None          Reyan's pact creation, Jay's scoring engine
+    get_rule(rule_id, session=None) -> Rule | None   Reyan's pact creation (the scoring engine reads GoalRule itself)
     approve(rule_id) / reject(rule_id, reason)
     list_saved(approved_only=True)
     seed_saved_rules()                         loads the demo rules once
@@ -23,6 +23,7 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel
 
+from DB.goal_DB.models import GoalRule
 from goal_compiler import store
 from goal_compiler.agent.llm import AgentError, AgentRefused, ClaudeAgent
 from goal_compiler.catalogue import Catalogue, default_catalogue
@@ -80,8 +81,8 @@ def _not_measurable(message: str) -> Rule:
                 conditions=[], days_required=1, period_days=7, rest_day_credit=False, user_message=message)
 
 
-def _result(row: store.GoalRuleRow, source: str, issues: Optional[List[str]] = None) -> CompileResult:
-    return CompileResult(rule_id=row.id, goal_text=row.goal_text, rule=row.rule(), source=source,
+def _result(row: GoalRule, source: str, issues: Optional[List[str]] = None) -> CompileResult:
+    return CompileResult(rule_id=row.id, goal_text=row.goal_text, rule=store.rule_of(row), source=source,
                          user_approved=row.user_approved, issues=issues or [])
 
 
@@ -100,13 +101,12 @@ def compile_goal(goal_text: str, research: bool = False, agent=None,
     # 1. precheck
     refusal = precheck_goal(text)
     if refusal:
-        row = store.save_rule(text, normalized, _refused(refusal), source="precheck")
+        row = store.save_rule(text, normalized, _refused(refusal))
         return _result(row, "precheck")
 
     # 2. exact saved rule
     row = store.find_reusable(normalized)
     if row is not None:
-        store.mark_used(row.id)
         return _result(row, "saved")
 
     agent = agent or get_agent()
@@ -115,8 +115,8 @@ def compile_goal(goal_text: str, research: bool = False, agent=None,
     seen = set()
     candidates = []
     for r in store.list_rows(approved_only=True, limit=100):
-        if r.normalized_goal not in seen and r.status in ("ok", "unsafe_softened"):
-            seen.add(r.normalized_goal)
+        if r.normalized_text not in seen and r.measurable:
+            seen.add(r.normalized_text)
             candidates.append((r.id, r.goal_text))
     if candidates:
         try:
@@ -126,9 +126,7 @@ def compile_goal(goal_text: str, research: bool = False, agent=None,
         if match_id is not None:
             matched = store.get_row(match_id)
             if matched is not None:
-                store.mark_used(matched.id)
-                alias = store.save_rule(text, normalized, matched.rule(), source="saved_match",
-                                        model=matched.model, user_approved=None)
+                alias = store.save_rule(text, normalized, store.rule_of(matched), user_approved=None)
                 return _result(alias, "saved_match")
 
     # 4. optional research, plus what users disliked about earlier rules for this goal
@@ -158,13 +156,15 @@ def compile_goal(goal_text: str, research: bool = False, agent=None,
         fixed = _refused("BioPact can't turn this into a goal. Try a goal about sleep, movement or recovery.")
 
     # 7. save, waiting for the user's approval
-    row = store.save_rule(text, normalized, fixed, source="compiled", model=getattr(agent, "model_name", ""))
+    row = store.save_rule(text, normalized, fixed)
     return _result(row, "compiled", issues)
 
 
-def get_rule(rule_id: int) -> Optional[Rule]:
-    row = store.get_row(rule_id)
-    return row.rule() if row else None
+def get_rule(rule_id: int, session=None) -> Optional[Rule]:
+    """The saved rule, or None if there is none (or its JSON isn't a valid rule).
+    pact_services can pass its own session so the read happens inside its transaction."""
+    row = store.get_row(rule_id, session=session)
+    return store.rule_of(row) if row else None
 
 
 def get_saved(rule_id: int) -> Optional[CompileResult]:
@@ -197,6 +197,6 @@ def seed_saved_rules(path: Path = SEED_FILE) -> int:
         fixed, issues = check_rule(rule, default_catalogue())
         if issues:
             raise ValueError(f"Seed rule '{item['goal_text']}' breaks the safety limits: {issues}")
-        store.save_rule(item["goal_text"], normalized, fixed, source="seed", user_approved=True)
+        store.save_rule(item["goal_text"], normalized, fixed, user_approved=True)
         added += 1
     return added

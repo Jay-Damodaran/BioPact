@@ -1,5 +1,5 @@
 {
-  "_note": "Pre-approved rules loaded by goal_compiler.service.seed_saved_rules(). Common goals hit these without an AI call. Each must pass the safety limits in goal_compiler/safety.py. Thresholds checked against real participant data on 2026-12-05 (sleep-timing windows widened to 45 min, bedtime moved to midnight).",
+  "_note": "Pre-approved rules loaded by goal_compiler.service.seed_saved_rules(). Common goals hit these without an AI call. Each must pass the safety limits in goal_compiler/safety.py and use metric names from DB/bioprofiles_DB/metrics.py. Thresholds checked against real participant data on 2026-12-05 (sleep-timing windows widened to 45 min, bedtime moved to midnight). rest_day_credit is true only for exercise goals (team decision).",
   "rules": [
     {
       "goal_text": "Go to bed at a consistent time",
@@ -97,7 +97,7 @@
         "status": "ok",
         "category": "movement",
         "title": "Beat your normal steps",
-        "summary": "You walk at least 10% more steps than your normal, and low-recovery rest days count.",
+        "summary": "You walk at least 10% more steps than your normal.",
         "conditions": [
           {
             "metric": "steps",
@@ -108,7 +108,7 @@
         ],
         "days_required": 5,
         "period_days": 7,
-        "rest_day_credit": true,
+        "rest_day_credit": false,
         "user_message": ""
       }
     },
@@ -118,13 +118,13 @@
         "status": "ok",
         "category": "movement",
         "title": "Three workouts a week",
-        "summary": "You record at least 20 minutes of workouts.",
+        "summary": "You record at least one workout, and low-recovery rest days are excused.",
         "conditions": [
           {
-            "metric": "workout_minutes",
+            "metric": "workouts",
             "comparator": "at_least",
             "target_kind": "absolute",
-            "target": 20
+            "target": 1
           }
         ],
         "days_required": 3,
@@ -193,6 +193,48 @@
         "days_required": 4,
         "period_days": 7,
         "rest_day_credit": false,
+        "user_message": ""
+      }
+    },
+    {
+      "goal_text": "Meditate most days",
+      "rule": {
+        "status": "ok",
+        "category": "stress",
+        "title": "Meditate most days",
+        "summary": "You meditate for at least 5 minutes.",
+        "conditions": [
+          {
+            "metric": "meditation_minutes",
+            "comparator": "at_least",
+            "target_kind": "absolute",
+            "target": 5
+          }
+        ],
+        "days_required": 5,
+        "period_days": 7,
+        "rest_day_credit": false,
+        "user_message": ""
+      }
+    },
+    {
+      "goal_text": "Go for a run three times a week",
+      "rule": {
+        "status": "ok",
+        "category": "movement",
+        "title": "Three runs a week",
+        "summary": "You record at least one run, and low-recovery rest days are excused.",
+        "conditions": [
+          {
+            "metric": "running_sessions",
+            "comparator": "at_least",
+            "target_kind": "absolute",
+            "target": 1
+          }
+        ],
+        "days_required": 3,
+        "period_days": 7,
+        "rest_day_credit": true,
         "user_message": ""
       }
     }

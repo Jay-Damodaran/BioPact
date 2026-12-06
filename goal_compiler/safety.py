@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from goal_compiler.catalogue import Catalogue
 from goal_compiler.schema import Rule
+from scoring_engine.rule_adapter import TRAINING_METRICS  # exercise goals: rest days excused
 
 # metric -> {(comparator, target_kind): (lowest allowed target, highest allowed target)}
 LIMITS: Dict[str, Dict[Tuple[str, str], Tuple[float, float]]] = {
@@ -49,6 +50,10 @@ LIMITS: Dict[str, Dict[Tuple[str, str], Tuple[float, float]]] = {
         ("at_most", "absolute"): (10, 90),
         ("at_most", "percent_of_baseline"): (60, 100),
     },
+    "awakenings": {
+        ("at_most", "absolute"): (1, 10),
+        ("at_most", "percent_of_baseline"): (60, 100),
+    },
     "deep_sleep_min": {
         ("at_least", "absolute"): (30, 120),
         ("at_least", "percent_of_baseline"): (95, 130),
@@ -69,10 +74,28 @@ LIMITS: Dict[str, Dict[Tuple[str, str], Tuple[float, float]]] = {
         ("at_least", "absolute"): (1000, 20000),
         ("at_least", "percent_of_baseline"): (80, 150),
     },
+    "step_active_min": {
+        ("at_least", "absolute"): (10, 180),
+        ("at_least", "percent_of_baseline"): (80, 150),
+    },
+    "workouts": {
+        ("at_least", "absolute"): (1, 2),  # sessions a day
+    },
     "workout_minutes": {
         ("at_least", "absolute"): (5, 120),
         ("at_least", "percent_of_baseline"): (80, 150),
         ("at_most", "absolute"): (30, 240),  # an overtraining cap is allowed
+    },
+    **{f"{kind}_sessions": {("at_least", "absolute"): (1, 2)}
+       for kind in ("gym", "running", "cycling", "walking", "yoga", "pickleball")},
+    **{f"{kind}_minutes": {("at_least", "absolute"): (5, 120), ("at_least", "percent_of_baseline"): (80, 150)}
+       for kind in ("gym", "running", "cycling", "walking", "yoga", "pickleball")},
+    "meditation_sessions": {
+        ("at_least", "absolute"): (1, 3),
+    },
+    "meditation_minutes": {
+        ("at_least", "absolute"): (3, 60),
+        ("at_least", "percent_of_baseline"): (90, 150),
     },
     "activity_score": {
         ("at_least", "absolute"): (30, 95),
@@ -153,14 +176,14 @@ def check_rule(rule: Rule, catalogue: Catalogue) -> Tuple[Rule, List[Issue]]:
     if fixed.days_required > fixed.period_days:
         issues.append(Issue(kind="softened", message=f"Days required lowered to {fixed.period_days}."))
         fixed.days_required = fixed.period_days
-    if fixed.category == "movement":
-        if not fixed.rest_day_credit:
-            issues.append(Issue(kind="softened", message="Rest-day credit turned on: low-recovery rest days count."))
-            fixed.rest_day_credit = True
-        if fixed.days_required >= fixed.period_days:
-            new = fixed.period_days - 1
-            issues.append(Issue(kind="softened", message=f"Days required lowered to {new} so there is always a rest day."))
-            fixed.days_required = new
+    # Rest days are excused only for exercise goals (team decision): the scoring engine
+    # ignores the flag for anything else, so keep the rule honest about it.
+    exercise = bool(fixed.conditions) and fixed.conditions[0].metric in TRAINING_METRICS
+    fixed.rest_day_credit = exercise
+    if exercise and fixed.days_required >= fixed.period_days:
+        new = fixed.period_days - 1
+        issues.append(Issue(kind="softened", message=f"Days required lowered to {new} so there is always a rest day."))
+        fixed.days_required = new
 
     softened = [i.message for i in issues if i.kind == "softened"]
     if softened and not any(i.kind == "structural" for i in issues):

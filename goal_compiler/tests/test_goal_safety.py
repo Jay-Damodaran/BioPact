@@ -3,7 +3,8 @@ import json
 import pytest
 from goal_helpers import make_rule
 
-from goal_compiler.catalogue import SAMPLE_CATALOGUE, default_catalogue, load_catalogue
+from DB.bioprofiles_DB.metrics import CATALOGUE as DATA_CATALOGUE
+from goal_compiler.catalogue import GOAL_METRICS, default_catalogue
 from goal_compiler.safety import LIMITS, check_rule, precheck_goal
 from goal_compiler.schema import Rule
 from goal_compiler.service import SEED_FILE
@@ -11,9 +12,15 @@ from goal_compiler.service import SEED_FILE
 CAT = default_catalogue()
 
 
-def test_every_catalogue_metric_has_limits():
-    sample = load_catalogue(SAMPLE_CATALOGUE)
-    assert {m.id for m in sample.metrics} == set(LIMITS)
+def test_every_goal_metric_is_collected_and_has_limits():
+    assert set(GOAL_METRICS) <= set(DATA_CATALOGUE)  # Jay's catalogue has every one
+    assert {m.id for m in CAT.metrics} == set(GOAL_METRICS) == set(LIMITS)
+
+
+def test_no_calorie_goals_and_private_metrics_not_shareable():
+    assert not any("calorie" in m.id for m in CAT.metrics)
+    private = {m.id for m in CAT.metrics if not m.shareable}
+    assert {"recovery_score", "resting_hr_bpm", "resting_hrv_ms"} <= private
 
 
 def test_seed_rules_pass_without_changes():
@@ -43,11 +50,16 @@ def test_out_of_range_target_is_softened():
     assert issues[0].kind == "softened"
 
 
-def test_movement_always_allows_rest():
-    rule = make_rule(days_required=7, rest=False)
+def test_exercise_goals_always_allow_rest():
+    rule = make_rule(metric="workout_minutes", kind="absolute", target=20, days_required=7, rest=False)
     fixed, _ = check_rule(rule, CAT)
     assert fixed.rest_day_credit is True
     assert fixed.days_required == 6
+
+
+def test_rest_days_only_for_exercise():
+    fixed, issues = check_rule(make_rule(metric="steps", rest=True, days_required=7), CAT)
+    assert fixed.rest_day_credit is False and fixed.days_required == 7 and issues == []
 
 
 def test_untrackable_rules_lose_conditions():

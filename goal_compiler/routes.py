@@ -2,24 +2,30 @@
 
 Mount in the main app with:  app.include_router(goal_compiler.routes.router)
 
-    GET  /goals/metrics             the metric catalogue (ids, labels, units, shareable flag)
+    GET  /goals/metrics             the metrics a goal can use (ids, labels, units, shareable flag)
+    GET  /goals/ranking-modes       how first place can be decided (the pact creator's options)
     POST /goals/compile             {"goal_text": "...", "research": false} -> CompileResult
     GET  /goals?approved_only=true  saved rules
     GET  /goals/{rule_id}           one saved rule
     POST /goals/{rule_id}/approve
     POST /goals/{rule_id}/reject    {"reason": "..."}
-    POST /goals/{rule_id}/preview   {"user_id": "...", "days": 14} -> per-day results + summary
+    POST /goals/{rule_id}/preview   {"days": 14, "mode": null} -> scoring_engine.preview (signed-in user's own data)
     POST /goals/debrief             DebriefFacts -> {"debrief": DebriefText, "source": "ai" | "template"}
-"""
-from typing import List
 
-from fastapi import APIRouter, HTTPException
+Who is signed in: the X-User-Id header (our User.id) for now. When login_consent has a real
+login, override current_user in the main app with app.dependency_overrides.
+"""
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from goal_compiler import debrief, rules, service
+from goal_compiler import debrief, service, store
 from goal_compiler.agent.llm import AgentUnavailable
 from goal_compiler.catalogue import default_catalogue
-from goal_compiler.schema import DebriefFacts
+from goal_compiler.schema import RANKING_MODES, DebriefFacts, RankingMode
+from scoring_engine import interface as scoring
+from scoring_engine.rule_adapter import RuleError
 
 router = APIRouter(prefix="/goals", tags=["goals"])
 
@@ -34,14 +40,26 @@ class RejectRequest(BaseModel):
 
 
 class PreviewRequest(BaseModel):
-    user_id: str
     days: int = Field(default=14, ge=3, le=60)
+    mode: Optional[RankingMode] = None  # None = completion
+
+
+def current_user(x_user_id: Optional[str] = Header(default=None)) -> int:
+    try:
+        return int(x_user_id)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=401, detail="Pick who you are first.")
 
 
 @router.get("/metrics")
 def metrics() -> List[dict]:
     return [m.model_dump(include={"id", "label", "unit", "category", "direction", "shareable", "description"})
             for m in default_catalogue().metrics]
+
+
+@router.get("/ranking-modes")
+def ranking_modes() -> List[dict]:
+    return [{"id": mode, "label": label, "description": text} for mode, (label, text) in RANKING_MODES.items()]
 
 
 @router.post("/compile", response_model=service.CompileResult)
@@ -84,30 +102,19 @@ def reject_goal(rule_id: int, body: RejectRequest):
     return found
 
 
-def _past_data(user_id: str, days: int):
-    """Daily values and baselines come from Jay's scoring_engine (see goal_compiler/README.md)."""
-    try:
-        import scoring_engine as se
-
-        daily = se.get_daily_values(user_id, days)
-        baseline = se.get_baselines(user_id)
-    except (ImportError, AttributeError):
-        raise HTTPException(status_code=503, detail="Testing on past data needs scoring_engine.get_daily_values "
-                                                    "and scoring_engine.get_baselines.")
-    low_fn = getattr(se, "get_low_recovery_dates", None)
-    low = set(low_fn(user_id, days)) if low_fn else set()
-    return daily, baseline, low
-
-
 @router.post("/{rule_id}/preview")
-def preview_goal(rule_id: int, body: PreviewRequest):
-    rule = service.get_rule(rule_id)
-    if rule is None:
+def preview_goal(rule_id: int, body: PreviewRequest, user_id: int = Depends(current_user)):
+    """'Test this rule on my past data', scored by the scoring engine exactly as a pact would be.
+    Only the signed-in user's own data."""
+    row = store.get_row(rule_id)
+    if row is None:
         raise HTTPException(status_code=404, detail="No such goal.")
-    if not rule.trackable:
+    if not row.measurable:
         raise HTTPException(status_code=422, detail="This goal can't be tracked, so there is nothing to test.")
-    daily, baseline, low = _past_data(body.user_id, body.days)
-    return rules.preview(rule, daily, baseline, low)
+    try:
+        return scoring.preview(row.rule_json, user_id, body.days, body.mode, engine=store.get_engine())
+    except (RuleError, ValueError) as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
 
 @router.post("/debrief")

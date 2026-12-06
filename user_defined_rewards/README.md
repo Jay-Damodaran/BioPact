@@ -2,45 +2,46 @@
 
 **Owner:** Bilal (Person 2: AI + rewards)
 
-Friend groups add their own playful stakes to a pact, like "winner picks the restaurant".
-Rules, from the research ("keep it trivial and opt-in"):
+Friend groups write their own reward for first place, like "winner picks the restaurant".
+Team decisions (`DECISIONS.md`): the reward goes to **first place** (rank 1 in the scoring
+engine's `PactStanding`; ties share it), and the pact creator picks **one** reward per pact,
+a sponsor coupon or a friend reward. So a friend reward is one line of text, saved in Jay's
+`FriendReward` table (`DB/coupons_DB/models.py`) and linked as `Pact.reward_friend_id`.
+This module is the table's only writer.
+
+Rules, from the research ("keep it trivial"):
 - **Never money or bets.** Text mentioning cash, $, bets, Venmo and similar is rejected.
 - **Nothing harmful.** No drinking dares, fasting or skipped sleep.
-- **A reward** is something someone gives. It goes to:
-  - **first place**, decided the way the pact creator chose (improvement from baseline or raw performance; ties share it);
-  - **everyone who beat their normal**; or
-  - the **whole group if the team wins**.
-- **A forfeit** is a playful dare ("pick the playlist"). It applies only to members who **missed their normal and opted in** to that forfeit. There is no "last place" option.
-- At most 3 per pact. Only the person who added one can remove it.
+- Only its author can remove a reward, and only while no pact uses it.
 
-Tables (`pact_user_rewards`, `pact_user_reward_acceptances`) live in the one database file. This module is their only writer.
+(The earlier version also had forfeits for people who missed their normal, and rewards for
+everyone who beat their normal. Both were dropped to match "rewards go to first place".)
 
 ## For Reyan (pact_services, app)
 
-**Settlement**, at the end of a pact:
+**Pact creation:** the creator writes a reward (`POST /user-rewards`) or picks one they wrote
+before (`GET /user-rewards/mine`). Check the choice with `user_defined_rewards.service.get_reward(id)`
+(raises `RewardError` if it's gone) and store it as `Pact.reward_friend_id`.
+
+**Settlement**, at the end of a pact (this is what `pact_services.integrations.resolve_friend_rewards` already sends):
 ```python
 from user_defined_rewards.service import MemberStanding, resolve
 
-outcomes = resolve(str(pact.id), [
-    MemberStanding(user_id=..., place=place[member],   # goal_compiler.rules.places(...)
-                   beat_normal=..., team_won=...)
-    for each member
-])
-# each outcome: reward_id, kind ("reward" | "forfeit"), text, created_by, recipients [user ids]
+outcomes = resolve(pact.id, [MemberStanding(user_id=m, place=place[m]) for m in members])  # place from PactStanding
+# [] when the pact's reward isn't a friend reward; otherwise one outcome:
+# reward_id, kind ("reward"), text, created_by, recipients [user ids in first place]
 ```
 
-**Membership checks:** this module calls `pact_services.membership.is_member(pact_id, user_id) -> bool` once it exists. Until then, anyone may add a reward to any pact id.
-
-**Endpoints** (mount with `app.include_router(user_defined_rewards.routes.router)`; user from the `X-User-Id` header for now):
+**Endpoints** (mount with `app.include_router(user_defined_rewards.routes.router)`; user from the `X-User-Id` header, our `User.id`, for now):
 
 | Method | Path | Body |
 |---|---|---|
-| GET | `/user-rewards?pact_id=...` | |
-| POST | `/user-rewards` | `{"pact_id", "kind": "reward" \| "forfeit", "text", "applies_to"}` |
-| POST | `/user-rewards/{id}/accept` | opt in to a forfeit |
-| DELETE | `/user-rewards/{id}` | creator only |
+| GET | `/user-rewards/mine` | |
+| POST | `/user-rewards` | `{"text": "Winner picks the restaurant"}` |
+| GET | `/user-rewards/{id}` | |
+| DELETE | `/user-rewards/{id}` | author only, while no pact uses it |
 
-`applies_to` for a reward: `top_finisher`, `everyone_who_beat_their_normal` or `whole_group_if_team_wins`. For a forfeit: `everyone_who_missed`. Rejected text returns 422 with a friendly message to show the user.
+Rejected text returns 422 with a friendly message to show the user.
 
 ## Tests
 

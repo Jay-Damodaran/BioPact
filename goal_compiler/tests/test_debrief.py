@@ -3,7 +3,6 @@ from goal_helpers import debrief_text, make_rule
 
 from goal_compiler import debrief
 from goal_compiler.agent.llm import AgentUnavailable
-from goal_compiler.rules import evaluate_day, evaluate_period
 from goal_compiler.schema import DebriefFacts
 
 
@@ -21,12 +20,39 @@ def test_metric_change_rounds():
     assert m.change_percent == 12
 
 
-def test_facts_for_member_from_period():
-    rule = make_rule(kind="absolute", target=8000, days_required=4)
-    days = [evaluate_day(rule, {"steps": v}, {}) for v in [9000, 9000, 9000, 100]]
-    period = evaluate_period(rule, days)
-    f = debrief.facts_for_member(rule, period, [], "Steps", team_result="team_won")
+def day(met, value=1.0, excused=False):
+    return {"met": met, "value": value, "excused": excused}
+
+
+def test_facts_for_member_from_day_results():
+    rule = make_rule(kind="absolute", target=8000, days_required=4, period_days=4)
+    days = [day(True), day(True), day(True), day(False)]
+    f = debrief.facts_for_member(rule, days, [], "Steps", team_result="team_won")
     assert f.outcome == "close" and f.completion_percent == 75 and f.team_result == "team_won"
+    assert f.days_met == 3 and f.days_required == 4 and f.longest_streak == 3
+
+
+def test_missing_days_count_as_missed_and_rest_days_are_left_out():
+    rule = make_rule(metric="workouts", kind="absolute", target=1, days_required=3, period_days=7)
+    days = [day(True), day(False, value=None), day(True), day(False, excused=True), day(True),
+            day(False), day(False, value=None)]
+    f = debrief.facts_for_member(rule, days, [], "Workouts")
+    assert f.days_with_data == 5 and f.rest_days == 1
+    assert f.days_met == 3 and f.days_required == 3  # 3 of 7, scaled to the 6 counted days
+    assert f.comeback_days == 1  # the missing day broke the streak; the rest day did not
+    assert f.longest_streak == 2
+
+
+def test_works_with_scoring_engine_day_results():
+    from datetime import date
+
+    from scoring_engine.daily import DayResult
+
+    rule = make_rule(kind="absolute", target=8000, days_required=2, period_days=2)
+    days = [DayResult(date(2026, 12, 1), 9000.0, 1.0, 1.0, met=True),
+            DayResult(date(2026, 12, 2), None, 0.0, 0.0)]
+    f = debrief.facts_for_member(rule, days, [], "Steps")
+    assert f.days_met == 1 and f.days_with_data == 1
 
 
 @pytest.mark.parametrize("outcome,days_met", [("completed", 5), ("close", 4), ("not_yet", 1)])
@@ -70,15 +96,14 @@ def test_ai_unavailable_uses_template():
 
 
 def test_first_place_in_template_and_facts():
-    from goal_helpers import make_rule as mk
-
-    rule = mk(kind="absolute", target=8000, days_required=4)
-    period = evaluate_period(rule, [evaluate_day(rule, {"steps": 9000}, {}) for _ in range(5)])
-    winner = debrief.facts_for_member(rule, period, [], "Steps", team_result="team_won", place=1, group_size=4)
-    second = debrief.facts_for_member(rule, period, [], "Steps", place=2, group_size=4)
-    solo = debrief.facts_for_member(rule, period, [], "Steps", place=1, group_size=1)
+    rule = make_rule(kind="absolute", target=8000, days_required=4)
+    days = [day(True) for _ in range(5)]
+    winner = debrief.facts_for_member(rule, days, [], "Steps", team_result="team_won", won=True,
+                                      group_size=4, ranking_mode="improvement")
+    second = debrief.facts_for_member(rule, days, [], "Steps", won=False, group_size=4)
+    solo = debrief.facts_for_member(rule, days, [], "Steps", won=True, group_size=1)
     assert winner.won is True and second.won is False and solo.won is False
     text = debrief.template_debrief(winner)
-    assert "First place" in text.headline
+    assert "First place" in text.headline and "own normal" in text.paragraphs[0]
     assert debrief.unsupported_numbers(text, winner) == []
     assert "place" not in debrief.template_debrief(second).headline.lower()

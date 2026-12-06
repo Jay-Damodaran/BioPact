@@ -1,35 +1,41 @@
-"""All reads and writes to coupons_DB: sponsor offers and the coupons given out.
+"""All reads and writes of sponsor offers and the coupons given out.
 
-coupon_catalog is the only module that writes these tables. They live in
-configs.COUPONS_DB_PATH (shared with user_defined_rewards, which has its own tables).
+Offers are Jay's `Coupon` table (`DB/coupons_DB/models.py`), which `Pact.reward_coupon_id`
+points to. `Coupon.goal_tags` holds the goal category the offer fits ("sleep", ... or "any").
+Two tables of this module's own add what `Coupon` doesn't have, in the same database file:
+  coupon_offer_terms   per offer: the discount text, the code prefix, how many are left, expiry
+  coupon_issued        the wallet: one coupon per winner per pact, with its code and whether it
+                       has been opened and used
+If Jay later adds these columns to `Coupon`, only this file changes.
+
+coupon_catalog is the only module that writes these tables.
 """
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import UniqueConstraint, event
-from sqlmodel import Field, SQLModel, create_engine
+from sqlalchemy import UniqueConstraint
+from sqlalchemy.engine import Engine
+from sqlmodel import Field, SQLModel
 
-import configs
+from DB.common import utc_now
+from DB.coupons_DB.models import Coupon  # noqa: F401 (re-exported for service.py)
+from DB.engine import get_engine as database_engine
+from DB.engine import init_db
 
 
 def now() -> datetime:
-    return datetime.now(timezone.utc)
+    return utc_now()
 
 
-class Offer(SQLModel, table=True):
-    __tablename__ = "coupon_offers"
+class OfferTerms(SQLModel, table=True):
+    __tablename__ = "coupon_offer_terms"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
-    sponsor: str = Field(index=True)
-    title: str
-    description: str
-    category: str  # sleep | movement | recovery | stress | any
+    coupon_id: int = Field(primary_key=True, foreign_key="coupon.id")
     discount_text: str  # e.g. "15% off"
     code_prefix: str  # demo codes look like PREFIX-XXXX-XXXX
     quantity_left: Optional[int] = None  # None = unlimited
     expires_on: Optional[date] = None
     is_demo: bool = True  # demo offer, not a real discount
-    active: bool = True
 
 
 class IssuedCoupon(SQLModel, table=True):
@@ -37,45 +43,28 @@ class IssuedCoupon(SQLModel, table=True):
     __table_args__ = (UniqueConstraint("user_id", "pact_id", name="one_coupon_per_member_per_pact"),)
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    offer_id: int = Field(foreign_key="coupon_offers.id", index=True)
-    user_id: str = Field(index=True)
-    pact_id: str = Field(index=True)
-    reward_type: str  # surprise | chosen (the pact creator's choice)
+    coupon_id: int = Field(foreign_key="coupon.id", index=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    pact_id: int = Field(foreign_key="pact.id", index=True)
+    reward_type: str  # surprise | chosen
     reason: str  # why it was given ("first place"), kept for fair_play checks
     code: str
     issued_at: datetime = Field(default_factory=now)
-    revealed_at: Optional[datetime] = None  # surprise: hidden until opened; chosen: set at issue
+    revealed_at: Optional[datetime] = None  # hidden rewards stay closed until opened
     redeemed_at: Optional[datetime] = None
 
 
-TABLES = [Offer.__table__, IssuedCoupon.__table__]
-_engine = None
+_engine: Optional[Engine] = None
 
 
-def _pragmas(dbapi_connection, _record):
-    cur = dbapi_connection.cursor()
-    cur.execute("PRAGMA journal_mode=WAL")
-    cur.execute("PRAGMA foreign_keys=ON")
-    cur.close()
-
-
-def make_engine(url: Optional[str] = None):
-    if url is None:
-        configs.COUPONS_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-        url = f"sqlite:///{configs.COUPONS_DB_PATH}"
-    engine = create_engine(url, connect_args={"check_same_thread": False})
-    event.listen(engine, "connect", _pragmas)
-    return engine
-
-
-def get_engine():
+def get_engine() -> Engine:
     if _engine is None:
-        use_engine(make_engine())
+        use_engine(database_engine())
     return _engine
 
 
-def use_engine(engine) -> None:
-    """Point this module at a database (tests pass an in-memory one) and create its tables."""
+def use_engine(engine: Engine) -> None:
+    """Point this module at a database (tests pass an in-memory one) and create missing tables."""
     global _engine
     _engine = engine
-    SQLModel.metadata.create_all(engine, tables=TABLES)
+    init_db(engine)  # also creates this module's tables: they are registered on import

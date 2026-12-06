@@ -28,14 +28,10 @@ DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() == "true"
 
 # --- Database (SQLite) ----------------------------------------------------
 # One database file for the whole app (Jay's decision, 2026-12-05). The logical stores
-# (goal_DB, bioprofiles_DB, pacts_DB, coupons_DB) are groups of tables inside it; each
-# module prefixes its table names. The per-store variables stay so tests can split them.
+# (goal_DB, bioprofiles_DB, pacts_DB, coupons_DB, ...) are groups of tables inside it.
+# Every module opens it through DB/engine.py.
 DB_DIR = ROOT / "DB" / "data"
 DB_PATH = Path(os.getenv("DB_PATH", DB_DIR / "biopact.db"))
-GOAL_DB_PATH = Path(os.getenv("GOAL_DB_PATH", DB_PATH))
-BIOPROFILES_DB_PATH = Path(os.getenv("BIOPROFILES_DB_PATH", DB_PATH))
-PACTS_DB_PATH = Path(os.getenv("PACTS_DB_PATH", DB_PATH))
-COUPONS_DB_PATH = Path(os.getenv("COUPONS_DB_PATH", DB_PATH))
 
 # --- SensorBio --------------------------------------------------------------
 # The API accepts HTTP/2 only: create clients with httpx.Client(http2=True).

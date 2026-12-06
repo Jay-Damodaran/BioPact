@@ -1,11 +1,26 @@
-import types
+from datetime import date
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlmodel import Session
 
+from DB.goal_DB.models import GoalRule
+from DB.pacts_DB.models import Pact, PactMode
 from user_defined_rewards import routes, service
 from user_defined_rewards.service import MemberStanding, RewardError
+
+
+def make_pact(engine, friend_reward_id=None) -> int:
+    with Session(engine) as s:
+        rule = GoalRule(goal_text="g", normalized_text="g", rule_json="{}")
+        s.add(rule)
+        s.flush()
+        pact = Pact(goal_rule_id=rule.id, mode=PactMode.FRIENDS, creator_id=1, start_date=date(2026, 12, 1),
+                    end_date=date(2026, 12, 7), reward_friend_id=friend_reward_id)
+        s.add(pact)
+        s.commit()
+        return pact.id
 
 
 @pytest.mark.parametrize("text", [
@@ -25,61 +40,43 @@ def test_friendly_text_allowed(text):
     assert service.validate_text(text) == text
 
 
-def test_applies_to_matches_kind():
+def test_add_get_and_mine():
+    r = service.add_reward(1, "  Winner picks   the restaurant ")
+    assert r["text"] == "Winner picks the restaurant" and r["created_by"] == 1
+    assert service.get_reward(r["id"])["text"] == r["text"]
+    assert [x["id"] for x in service.my_rewards(1)] == [r["id"]] and service.my_rewards(2) == []
     with pytest.raises(RewardError):
-        service.add_reward("p1", "u1", "forfeit", "Pick the playlist", "top_finisher")
+        service.get_reward(999)
+
+
+def test_resolve_gives_it_to_first_place(rewards_db):
+    r = service.add_reward(1, "Winner picks the restaurant")
+    pact_id = make_pact(rewards_db, r["id"])
+    standings = [MemberStanding(user_id=2, place=1), MemberStanding(user_id=3, place=1),
+                 MemberStanding(user_id=1, place=3), MemberStanding(user_id=4, place=None)]
+    [out] = service.resolve(pact_id, standings)  # a tie at first place: both get it
+    assert out.recipients == [2, 3] and out.text == "Winner picks the restaurant"
+
+
+def test_resolve_accepts_settlements_call_shape(rewards_db):
+    """pact_services.integrations passes the pact id and user ids as text."""
+    r = service.add_reward(1, "Winner picks the playlist")
+    pact_id = make_pact(rewards_db, r["id"])
+    [out] = service.resolve(str(pact_id), [MemberStanding(user_id="2", place=1, beat_normal=True, team_won=False)])
+    assert out.recipients == [2]
+    assert service.resolve(make_pact(rewards_db), [MemberStanding(user_id=2, place=1)]) == []  # coupon pact
+
+
+def test_only_author_removes_and_not_while_a_pact_uses_it(rewards_db):
+    r = service.add_reward(1, "Lunch on me")
     with pytest.raises(RewardError):
-        service.add_reward("p1", "u1", "reward", "Lunch on me", "everyone_who_missed")
-
-
-def test_max_three_per_pact():
-    for i in range(3):
-        service.add_reward("p1", "u1", "reward", f"Lunch number {'abc'[i]}", "top_finisher")
+        service.remove(r["id"], 2)
+    used = service.add_reward(1, "Smoothies on me")
+    make_pact(rewards_db, used["id"])
     with pytest.raises(RewardError):
-        service.add_reward("p1", "u1", "reward", "One more lunch", "top_finisher")
-
-
-def test_resolve():
-    service.add_reward("p1", "u1", "reward", "Winner picks the restaurant", "top_finisher")
-    service.add_reward("p1", "u2", "reward", "Smoothies for everyone who beat their normal",
-                       "everyone_who_beat_their_normal")
-    forfeit = service.add_reward("p1", "u1", "forfeit", "Pick the playlist next week", "everyone_who_missed")
-    service.accept(forfeit["id"], "u3")
-    standings = [
-        MemberStanding(user_id="u1", place=1, beat_normal=True, team_won=False),
-        MemberStanding(user_id="u2", place=1, beat_normal=False, team_won=False),
-        MemberStanding(user_id="u3", place=3, beat_normal=False, team_won=False),
-        MemberStanding(user_id="u4", place=None, beat_normal=False, team_won=False),
-    ]
-    out = {o.text: o.recipients for o in service.resolve("p1", standings)}
-    assert out["Winner picks the restaurant"] == ["u1", "u2"]  # a tie: both get it
-    assert out["Smoothies for everyone who beat their normal"] == ["u1"]
-    # u2 and u4 missed but never opted in; u1 opted in but beat their normal
-    assert out["Pick the playlist next week"] == ["u3"]
-
-
-def test_team_reward():
-    service.add_reward("p1", "u1", "reward", "Team lunch if we all make it", "whole_group_if_team_wins")
-    lost = [MemberStanding(user_id="u1", place=1, beat_normal=True, team_won=False)]
-    assert service.resolve("p1", lost)[0].recipients == []
-    won = [MemberStanding(user_id=u, place=1, beat_normal=True, team_won=True) for u in ("u1", "u2")]
-    assert service.resolve("p1", won)[0].recipients == ["u1", "u2"]
-
-
-def test_only_creator_removes():
-    r = service.add_reward("p1", "u1", "reward", "Lunch on me", "top_finisher")
-    with pytest.raises(RewardError):
-        service.remove(r["id"], "u2")
-    service.remove(r["id"], "u1")
-    assert service.list_rewards("p1") == []
-
-
-def test_membership_check_when_pact_services_has_it(monkeypatch):
-    fake = types.SimpleNamespace(is_member=lambda pact_id, user_id: user_id == "member")
-    monkeypatch.setattr(service, "_membership_checker", lambda: fake.is_member)
-    with pytest.raises(RewardError):
-        service.add_reward("p1", "stranger", "reward", "Lunch on me", "top_finisher")
-    assert service.add_reward("p1", "member", "reward", "Lunch on me", "top_finisher")["id"]
+        service.remove(used["id"], 1)
+    service.remove(r["id"], 1)
+    assert [x["id"] for x in service.my_rewards(1)] == [used["id"]]
 
 
 @pytest.fixture
@@ -90,11 +87,11 @@ def client():
 
 
 def test_routes(client):
-    body = {"pact_id": "p1", "kind": "reward", "text": "Winner picks the restaurant", "applies_to": "top_finisher"}
+    body = {"text": "Winner picks the restaurant"}
     assert client.post("/user-rewards", json=body).status_code == 401
-    created = client.post("/user-rewards", json=body, headers={"X-User-Id": "u1"}).json()
-    bad = dict(body, text="loser pays $5")
-    assert client.post("/user-rewards", json=bad, headers={"X-User-Id": "u1"}).status_code == 422
-    assert client.get("/user-rewards", params={"pact_id": "p1"}).json()[0]["id"] == created["id"]
-    assert client.delete(f"/user-rewards/{created['id']}", headers={"X-User-Id": "u2"}).status_code == 422
-    assert client.delete(f"/user-rewards/{created['id']}", headers={"X-User-Id": "u1"}).status_code == 200
+    created = client.post("/user-rewards", json=body, headers={"X-User-Id": "1"}).json()
+    assert client.post("/user-rewards", json={"text": "loser pays $5"}, headers={"X-User-Id": "1"}).status_code == 422
+    assert client.get("/user-rewards/mine", headers={"X-User-Id": "1"}).json()[0]["id"] == created["id"]
+    assert client.get(f"/user-rewards/{created['id']}").json()["text"] == body["text"]
+    assert client.delete(f"/user-rewards/{created['id']}", headers={"X-User-Id": "2"}).status_code == 422
+    assert client.delete(f"/user-rewards/{created['id']}", headers={"X-User-Id": "1"}).status_code == 200

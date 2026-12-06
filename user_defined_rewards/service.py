@@ -1,36 +1,31 @@
-"""Friend groups add their own rewards to a pact, like "winner gets lunch".
+"""Friend groups set their own reward for first place, like "winner picks the restaurant".
+
+Team decisions (DECISIONS.md): the reward goes to first place (rank 1 in the scoring
+engine's PactStanding; ties share it), and the pact creator picks the pact's reward: a
+sponsor coupon or a friend reward. So a friend reward is one line of text that the creator
+writes before creating the pact; pact creation stores its id as `Pact.reward_friend_id`.
 
 Public functions:
-    add_reward(pact_id, created_by, kind, text, applies_to)
-    list_rewards(pact_id)
-    accept(reward_id, user_id)          opt in to a forfeit
-    remove(reward_id, user_id)          only the person who added it
-    resolve(pact_id, standings)         called by pact_services.settlement at the end
+    add_reward(created_by, text)           write a reward (checked: no money, nothing harmful)
+    get_reward(reward_id)                  one reward; pact creation calls it to check the choice
+    my_rewards(user_id)                    rewards someone wrote, to pick from
+    remove(reward_id, user_id)             only its author, and only while no pact uses it
+    resolve(pact_id, standings, session)   settlement: who receives the pact's friend reward
 
-Rules (from the research: keep stakes playful and opt-in, never money, no last-place shaming):
-  - Never cash or anything that reads like a bet; nothing harmful (no drinking dares,
-    no fasting, no "skip sleep").
-  - "reward" = something someone gives. It applies to first place (decided the way the
-    pact creator chose: improvement from baseline or raw performance; ties share it),
-    everyone who beat their normal, or the whole group if the team wins.
-  - "forfeit" = a playful dare ("pick the playlist"). It applies only to members who
-    missed their normal AND opted in to that forfeit. There is no "last place" option.
-  - At most 3 per pact.
+Rules (from the research: keep stakes playful, never money, no last-place shaming):
+never cash or anything that reads like a bet; nothing harmful (no drinking dares, no
+fasting, no "skip sleep").
 """
 import re
-from typing import Callable, Dict, List, Literal, Optional
+from typing import Dict, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from user_defined_rewards.store import PactReward, PactRewardAcceptance, get_engine
+from DB.coupons_DB.models import FriendReward
+from DB.pacts_DB.models import Pact
+from user_defined_rewards.store import get_engine
 
-Kind = Literal["reward", "forfeit"]
-APPLIES_TO = {
-    "reward": ("top_finisher", "everyone_who_beat_their_normal", "whole_group_if_team_wins"),
-    "forfeit": ("everyone_who_missed",),
-}
-MAX_PER_PACT = 3
 TEXT_LENGTH = (3, 120)
 
 _MONEY = re.compile(
@@ -46,35 +41,20 @@ class RewardError(Exception):
 
 
 class MemberStanding(BaseModel):
-    """One member's end-of-pact standing. Built by pact_services.settlement."""
+    """One member's final standing, built by pact_services.settlement from PactStanding."""
 
-    user_id: str
-    place: Optional[int]  # goal_compiler.rules.places(...)[user_id]: 1 = first (ties share it), None = no data
-    beat_normal: bool
-    team_won: bool
+    user_id: int
+    place: Optional[int]  # 1 = first place (ties share it); None = not placed
+    beat_normal: bool = False  # accepted, not used: friend rewards go to first place only
+    team_won: bool = False  # accepted, not used
 
 
 class RewardOutcome(BaseModel):
     reward_id: int
-    kind: str
+    kind: str = "reward"
     text: str
-    created_by: str
-    recipients: List[str]  # reward: who receives it. forfeit: who does it.
-
-
-def _membership_checker() -> Optional[Callable[[str, str], bool]]:
-    """Reyan's pact_services.membership.is_member(pact_id, user_id), once it exists."""
-    try:
-        from pact_services import membership
-        return getattr(membership, "is_member", None)
-    except ImportError:
-        return None
-
-
-def _require_member(pact_id: str, user_id: str) -> None:
-    check = _membership_checker()
-    if check is not None and not check(pact_id, user_id):
-        raise RewardError("Only members of this pact can do that.")
+    created_by: int
+    recipients: List[int]  # the pact's first place (ties share it)
 
 
 def validate_text(text: str) -> str:
@@ -89,92 +69,67 @@ def validate_text(text: str) -> str:
     return cleaned
 
 
-def _view(reward: PactReward, accepted: List[str]) -> Dict:
-    return {
-        "id": reward.id, "pact_id": reward.pact_id, "created_by": reward.created_by, "kind": reward.kind,
-        "text": reward.text, "applies_to": reward.applies_to, "accepted_by": accepted,
-        "created_at": reward.created_at.isoformat(),
-    }
+def _view(reward: FriendReward) -> Dict:
+    return {"id": reward.id, "text": reward.description, "created_by": reward.created_by,
+            "created_at": reward.created_at.isoformat()}
 
 
-def _accepted(session: Session, reward_id: int) -> List[str]:
-    return [a.user_id for a in session.exec(
-        select(PactRewardAcceptance).where(PactRewardAcceptance.reward_id == reward_id)).all()]
-
-
-def add_reward(pact_id: str, created_by: str, kind: str, text: str, applies_to: str) -> Dict:
-    if kind not in APPLIES_TO:
-        raise RewardError("Choose a reward or a forfeit.")
-    if applies_to not in APPLIES_TO[kind]:
-        raise RewardError(f"A {kind} can apply to: {', '.join(APPLIES_TO[kind])}.")
-    cleaned = validate_text(text)
-    _require_member(pact_id, created_by)
+def add_reward(created_by: int, text: str) -> Dict:
+    reward = FriendReward(description=validate_text(text), created_by=int(created_by))
     with Session(get_engine()) as s:
-        count = len(s.exec(select(PactReward).where(PactReward.pact_id == pact_id, PactReward.active == True)).all())  # noqa: E712
-        if count >= MAX_PER_PACT:
-            raise RewardError(f"A pact can have at most {MAX_PER_PACT} of these.")
-        reward = PactReward(pact_id=pact_id, created_by=created_by, kind=kind, text=cleaned, applies_to=applies_to)
         s.add(reward)
         s.commit()
         s.refresh(reward)
-        accepted: List[str] = []
-        if kind == "forfeit":  # proposing a forfeit means you're in
-            s.add(PactRewardAcceptance(reward_id=reward.id, user_id=created_by))
-            s.commit()
-            accepted = [created_by]
-        return _view(reward, accepted)
+        return _view(reward)
 
 
-def list_rewards(pact_id: str) -> List[Dict]:
+def get_reward(reward_id: int) -> Dict:
+    """Raises RewardError if there is no such reward (pact creation shows the message)."""
     with Session(get_engine()) as s:
-        rewards = s.exec(select(PactReward).where(PactReward.pact_id == pact_id, PactReward.active == True)  # noqa: E712
-                         .order_by(PactReward.id)).all()
-        return [_view(r, _accepted(s, r.id)) for r in rewards]
+        reward = s.get(FriendReward, reward_id)
+        if reward is None:
+            raise RewardError("That reward doesn't exist any more. Write a new one.")
+        return _view(reward)
 
 
-def accept(reward_id: int, user_id: str) -> Dict:
+def my_rewards(user_id: int) -> List[Dict]:
+    user_id = int(user_id)  # main.py may pass our User.id as text
     with Session(get_engine()) as s:
-        reward = s.get(PactReward, reward_id)
-        if reward is None or not reward.active:
-            raise RewardError("No such reward.")
-        _require_member(reward.pact_id, user_id)
-        if user_id not in _accepted(s, reward_id):
-            s.add(PactRewardAcceptance(reward_id=reward_id, user_id=user_id))
-            s.commit()
-        return _view(reward, _accepted(s, reward_id))
+        rows = s.exec(select(FriendReward).where(FriendReward.created_by == user_id)
+                      .order_by(FriendReward.id.desc())).all()
+        return [_view(r) for r in rows]
 
 
-def remove(reward_id: int, user_id: str) -> None:
+def remove(reward_id: int, user_id: int) -> None:
+    user_id = int(user_id)
     with Session(get_engine()) as s:
-        reward = s.get(PactReward, reward_id)
-        if reward is None or not reward.active:
+        reward = s.get(FriendReward, reward_id)
+        if reward is None:
             raise RewardError("No such reward.")
         if reward.created_by != user_id:
-            raise RewardError("Only the person who added it can remove it.")
-        reward.active = False
-        s.add(reward)
+            raise RewardError("Only the person who wrote it can remove it.")
+        if s.exec(select(Pact.id).where(Pact.reward_friend_id == reward_id)).first() is not None:
+            raise RewardError("A pact already uses this reward, so it can't be removed.")
+        s.delete(reward)
         s.commit()
 
 
-def resolve(pact_id: str, standings: List[MemberStanding]) -> List[RewardOutcome]:
-    """Who gets (or does) what at the end of a pact."""
-    if not standings:
-        return []
-    team_won = any(m.team_won for m in standings)
-    outcomes = []
+def resolve(pact_id: Union[int, str], standings: List[MemberStanding],
+            session: Optional[Session] = None) -> List[RewardOutcome]:
+    """Who receives the pact's friend reward (Pact.reward_friend_id): everyone in first place.
+    Empty when the pact's reward isn't a friend reward. Read-only; settlement can pass its
+    own session so the read happens inside its transaction."""
+    if session is not None:
+        return _resolve(session, int(pact_id), standings)
     with Session(get_engine()) as s:
-        rewards = s.exec(select(PactReward).where(PactReward.pact_id == pact_id, PactReward.active == True)  # noqa: E712
-                         .order_by(PactReward.id)).all()
-        for r in rewards:
-            if r.applies_to == "top_finisher":
-                people = [m.user_id for m in standings if m.place == 1]
-            elif r.applies_to == "everyone_who_beat_their_normal":
-                people = [m.user_id for m in standings if m.beat_normal]
-            elif r.applies_to == "whole_group_if_team_wins":
-                people = [m.user_id for m in standings] if team_won else []
-            else:  # everyone_who_missed: only members who opted in
-                opted_in = set(_accepted(s, r.id))
-                people = [m.user_id for m in standings if not m.beat_normal and m.user_id in opted_in]
-            outcomes.append(RewardOutcome(reward_id=r.id, kind=r.kind, text=r.text, created_by=r.created_by,
-                                          recipients=people))
-    return outcomes
+        return _resolve(s, int(pact_id), standings)
+
+
+def _resolve(s: Session, pact_id: int, standings: List[MemberStanding]) -> List[RewardOutcome]:
+    pact = s.get(Pact, pact_id)
+    reward = s.get(FriendReward, pact.reward_friend_id) if pact and pact.reward_friend_id else None
+    if reward is None:
+        return []
+    winners = list(dict.fromkeys(m.user_id for m in standings if m.place == 1))
+    return [RewardOutcome(reward_id=reward.id, text=reward.description, created_by=reward.created_by,
+                          recipients=winners)]

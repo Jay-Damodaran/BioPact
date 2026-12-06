@@ -10,19 +10,21 @@ successful days a pact needs. Also writes the end-of-pact **debrief**.
 
 | File | What it does |
 |---|---|
-| `schema.py` | **The contracts.** `Rule` (the rule format) and the debrief input/output. Tell Jay and Reyan before changing it |
-| `rules.py` | What a rule means: `evaluate_day`, `evaluate_period`, `preview`, and ranking a pact (`ranking_score`, `places`). Pure functions |
-| `catalogue.py` | Loads the metric catalogue (Jay's `DB/metric_catalogue.json`, or the sample until it exists) |
+| `schema.py` | **The contracts.** `Rule` (the rule format), the three ranking modes, and the debrief input/output. Tell Jay and Reyan before changing it |
+| `catalogue.py` | The metrics a goal may use: picked from Jay's catalogue (`DB/bioprofiles_DB/metrics.py`), plus a label, category and direction for each |
 | `safety.py` | Safe ranges per metric, checked in code after every compile; refuses clearly harmful goals before any AI call |
 | `service.py` | The pipeline: precheck → saved rule → similar saved rule → (research) → compile → safety check → save |
 | `debrief.py` | End-of-pact debrief: AI writes words around computed numbers, a check rejects invented numbers, template fallback |
-| `store.py` | The only code that touches goal_DB (saved rules, `user_approved` flag, rejection feedback) |
+| `store.py` | The only code that writes Jay's `GoalRule` table (saved rules, `user_approved`, rejection notes) |
 | `routes.py` | HTTP endpoints (below) |
 | `cli.py` | Try it from the terminal |
 | `agent/llm.py` | The only code that calls the Claude API |
 | `agent/prompts.py` | Prompts |
-| `agent/seed_rules.json` | 9 pre-approved rules for common goals (no AI call needed for these). Thresholds checked against real participant data |
-| `agent/sample_metric_catalogue.json` | 16 metrics from the SensorBio API spec, checked against the real export. Each entry names its REST field **and** its export column. Used until Jay's exists |
+| `agent/seed_rules.json` | 11 pre-approved rules for common goals (no AI call needed for these). Thresholds checked against real participant data |
+
+**No scoring here.** Checking days, totals, ranking and winners all live in Jay's
+`scoring_engine` (team decision, `DECISIONS.md`). This module writes rules; the scoring
+engine reads them through `scoring_engine/rule_adapter.py`.
 
 ## The rule format
 
@@ -30,12 +32,12 @@ successful days a pact needs. Also writes the end-of-pact **debrief**.
 {
   "status": "ok",
   "category": "movement",
-  "title": "Beat your normal steps",
-  "summary": "You walk at least 10% more steps than your normal, and low-recovery rest days count.",
+  "title": "Three runs a week",
+  "summary": "You record at least one run, and low-recovery rest days are excused.",
   "conditions": [
-    {"metric": "steps", "comparator": "at_least", "target_kind": "percent_of_baseline", "target": 110}
+    {"metric": "running_sessions", "comparator": "at_least", "target_kind": "absolute", "target": 1}
   ],
-  "days_required": 5,
+  "days_required": 3,
   "period_days": 7,
   "rest_day_credit": true,
   "user_message": ""
@@ -43,8 +45,8 @@ successful days a pact needs. Also writes the end-of-pact **debrief**.
 ```
 
 - `status`: `ok`, `unsafe_softened` (made safer; `user_message` says how), `not_measurable` or `unsafe_refused` (no conditions; `user_message` explains). Only `ok` and `unsafe_softened` rules can become pacts.
-- `category`: `sleep`, `movement`, `recovery` or `stress`. Use it for matchmaking and for picking sponsor rewards.
-- How a condition is checked:
+- `category`: `sleep`, `movement`, `recovery` or `stress`. Used for matchmaking and for picking sponsor rewards.
+- What a condition means (the scoring engine checks it):
 
 | `target_kind` | `comparator` | the day succeeds when |
 |---|---|---|
@@ -52,56 +54,43 @@ successful days a pact needs. Also writes the end-of-pact **debrief**.
 | `percent_of_baseline` | `at_least` / `at_most` | value ≥ / ≤ the person's normal × target / 100 |
 | `distance_from_baseline` | `within` | \|value − normal\| ≤ target |
 
-A day succeeds when every condition succeeds. A day with a missing metric is **skipped**, never counted as a fail. With `rest_day_credit`, a missed day (with data) counts as a rest day when recovery was low.
+A day succeeds when every condition succeeds. The first condition is the primary metric (improvement and raw ranking use it). Team decisions on scoring (`DECISIONS.md`):
+- A day without data counts as **missed** (0, or −1 in improvement mode).
+- `rest_day_credit` is **true only for exercise goals** (workouts, workout or active minutes, sessions of an exercise type). A low-recovery day when the goal was missed is then **excused**: left out of the target, never counted as a success. `safety.check_rule` sets the flag this way whatever the AI wrote.
+- **Ranking modes:** `completion`, `improvement`, `raw`. The pact creator picks one (`Pact.ranking_mode`); `GET /goals/ranking-modes` gives the labels for that screen.
 
 ## For Jay (scoring_engine, DB)
 
 **What goal_compiler uses from you:**
+- `DB/bioprofiles_DB/metrics.py`: the metric names, units, descriptions and `private` flags. `catalogue.GOAL_METRICS` lists the ones goals may use (all have safe ranges in `safety.LIMITS`). Calories and the private sleep vitals (SpO2, breathing rate, sleep HR and HRV) are left out on purpose.
+- `DB/goal_DB/models.py` `GoalRule`: rules are saved there, with no extra columns needed (status and category are inside `rule_json`; `rejection_note` holds the user's reason).
+- `scoring_engine.interface.preview(rule_json, user_id, days, mode, engine=...)` for "test on my past data".
+- `scoring_engine.rule_adapter.TRAINING_METRICS`: which goals are exercise goals (rest days excused).
 
-1. **`DB/metric_catalogue.json`**, in the same format as `agent/sample_metric_catalogue.json`. Every metric is **one number per person per day**. Units:
-   - Bedtime and sleep midpoint: minutes after 12:00 noon (22:30 = 630).
-   - Wake time: minutes after midnight (07:15 = 435).
-
-   When you add a metric, tell Bilal so `safety.LIMITS` gets its safe ranges; until then, rules can't use it.
-2. **`scoring_engine.get_daily_values(user_id: str, days: int) -> list[dict]`**: the last `days` days, oldest first, each `{"date": "YYYY-MM-DD", "<metric id>": number or None, ...}`.
-3. **`scoring_engine.get_baselines(user_id: str) -> dict`**: `{"<metric id>": the person's normal}`.
-4. *(Optional)* **`scoring_engine.get_low_recovery_dates(user_id: str, days: int) -> list[str]`**: dates with low recovery, used for rest-day credit.
-
-Items 2–4 power "test this rule on my past data" (`POST /goals/{id}/preview`). Until they exist, that endpoint answers 503 with a clear message.
-
-**What you call:**
-- To score a pact, use `goal_compiler.rules.evaluate_day(rule, day, baseline, recovery_low)` for each day and `evaluate_period(rule, days)` for the period. Then scoring and "test on my past data" always agree.
-- Load a pact's rule with `goal_compiler.service.get_rule(rule_id)`.
-
-**Ranking (Jay's decision: the pact creator picks the mode):**
-- `rules.ranking_score(rule, day_results, mode)` gives one number per member; higher is better.
-  - `"improvement"`: share of the goal completed against *their own* normal, with the average day score as a tie-breaker. A beginner can beat an athlete.
-  - `"raw"`: average raw value of the rule's first metric. `at_least`: higher wins; `at_most`: lower wins; `within`: closest to their normal wins.
-- `rules.places(scores)` gives `{member: 1, 2, 2, 4}`. Ties share a place, and members with no data get `None`.
-- Use these for leaderboards so the leaderboard, coupons and friend rewards always agree on who won.
+**What you call:** nothing. The scoring engine reads `GoalRule.rule_json` itself.
 
 **From the real-data check (2026-12-05):**
 - **Base each person's normal on as much history as possible.** Nov 24–30 was Thanksgiving week: median steps were ~4k vs ~11k after, so nearly everyone "beat their normal" the next week.
-- **HRV and recovery swing a lot night to night**, so "at or above your normal" passes about half the time by chance (45% in the data). Consider scoring those metrics on the pact's average rather than day by day.
+- **HRV and recovery swing a lot night to night**, so "at or above your normal" passes about half the time by chance (45% in the data).
+- **A normal of zero makes "% of normal" goals free.** 110% of 0 workout minutes is 0, so every day is met. My old code had a floor per metric (`steps` 2000, `workout_minutes` 10, `sleep_duration_min` 300, `deep_sleep_min` 20, `rem_sleep_min` 30, `sleep_efficiency_pct` 50, `sleep_latency_min` 5, `awake_time_min` 5, scores 20, `resting_hr_bpm` 40, `resting_hrv_ms` 10). Worth adding to `daily.target_value`.
 
 ## For Reyan (app, pact_services)
 
-**Endpoints** (mount with `app.include_router(goal_compiler.routes.router)`):
+**Endpoints** (mount with `app.include_router(goal_compiler.routes.router)`; the user is the `X-User-Id` header, our `User.id`, until login exists):
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | `/goals/metrics` | | catalogue entries (`id`, `label`, `unit`, `category`, `shareable`, …) |
+| GET | `/goals/metrics` | | the metrics a goal can use (`id`, `label`, `unit`, `category`, `shareable`, …) |
+| GET | `/goals/ranking-modes` | | `completion`, `improvement`, `raw` with a label and description each (pact creation screen) |
 | POST | `/goals/compile` | `{"goal_text": "...", "research": false}` | `CompileResult` (below). 422 for empty/too long, 503 if the AI is unavailable |
 | GET | `/goals?approved_only=true` | | saved rules (pick-from-a-list screen) |
 | GET | `/goals/{rule_id}` | | one `CompileResult` |
 | POST | `/goals/{rule_id}/approve` | | user said "looks right" |
 | POST | `/goals/{rule_id}/reject` | `{"reason": "..."}` | user said "this isn't my goal"; the reason guides the next compile |
-| POST | `/goals/{rule_id}/preview` | `{"user_id": "...", "days": 14}` | per-day results + summary ("test on my past data") |
+| POST | `/goals/{rule_id}/preview` | `{"days": 14, "mode": null}` | the scoring engine's preview of the **signed-in user's own** past days: `{"mode", "days": [...], "summary": {...}}`. 401 without a user |
 | POST | `/goals/debrief` | `DebriefFacts` | `{"debrief": DebriefText, "source": "ai" \| "template"}` |
 
-Debrief facts now also take `place` and `group_size` (`facts_for_member(..., place=place[m], group_size=len(members))`). Only first place is passed to the AI (`won`), so lower placings are never mentioned.
-
-`CompileResult` = `{"rule_id", "goal_text", "rule": Rule, "source": "saved" | "saved_match" | "compiled" | "precheck", "user_approved": true | false | null, "issues": [...]}`
+`CompileResult` = `{"rule_id", "goal_text", "rule": Rule, "source": "saved" | "saved_match" | "compiled" | "precheck", "user_approved": true | false | null, "issues": [...]}`. `rule_id` is the `GoalRule.id` to store as `Pact.goal_rule_id`.
 
 Suggested screen flow:
 1. Type a goal.
@@ -109,20 +98,28 @@ Suggested screen flow:
 3. If `rule.status` is `not_measurable` or `unsafe_refused`, show `rule.user_message`.
 4. Otherwise show `rule.title` and `rule.summary` with a "Test on my past data" button (`/preview`).
 5. Approve or reject.
-6. Create the pact with `rule_id`.
+6. Create the pact with `goal_rule_id = rule_id`, the creator's `ranking_mode`, and the reward (see `coupon_catalog` and `user_defined_rewards`).
 
 **pact_services.creation:** load the rule with `goal_compiler.service.get_rule(rule_id)`. Only create pacts from rules whose `trackable` is true.
 
 **pact_services.settlement:** for each member, at the end of a pact:
 ```python
-from goal_compiler import debrief, rules
-period = rules.evaluate_period(rule, day_results)   # day_results from scoring_engine
-facts = debrief.facts_for_member(rule, period, metric_changes, pact_title, team_result, rest_days)
-text, source = debrief.write_debrief(facts)          # never fails: falls back to a template
-```
-`metric_changes` = `[debrief.metric_change(label, unit, normal, average), ...]`, using **only that member's own** numbers.
+from goal_compiler import debrief
+from scoring_engine.run import score_pact
 
-**Privacy for the app:** metrics with `shareable: false` (resting HR, HRV) must never be shown to other people.
+results = {r.user_id: r for r in score_pact(engine, pact.id)}     # or your own read of the scores
+facts = debrief.facts_for_member(
+    rule, results[member].days, metric_changes, pact_title,
+    team_result="solo" | "team_won" | "team_missed",
+    ranking_mode=pact.ranking_mode or "completion",
+    won=(standing.rank == 1), group_size=len(members))             # rank from PactStanding
+text, source = debrief.write_debrief(facts)                        # never fails: falls back to a template
+```
+`days` can be the scoring engine's `DayResult` objects or dicts with `met`, `excused` and `raw_value` (or `value`).
+`metric_changes` = `[debrief.metric_change(label, unit, normal, average), ...]`, using **only that member's own** numbers.
+Only first place is passed to the AI (`won`), so lower placings are never mentioned.
+
+**Privacy for the app:** metrics with `shareable: false` (resting HR, HRV, recovery score) must never be shown raw to other people.
 
 ## Startup
 
@@ -146,6 +143,6 @@ python -m goal_compiler.cli "stop scrolling in bed"                             
 ## Tests
 
 ```bash
-python -m pytest goal_compiler -q
+python -m pytest goal_compiler -q   # Python 3.10+ (Jay's code needs it)
 ```
 They use a fake Claude agent and an in-memory database: no network, no cost.

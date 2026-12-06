@@ -1,7 +1,8 @@
 """HTTP endpoints for coupons. Mount with: app.include_router(coupon_catalog.routes.router)
 
     GET  /coupons/offers?category=sleep        public catalogue (no codes): the "choose a reward" list
-    GET  /coupons/offers/{offer_id}            check a chosen offer is still available (pact creation)
+    GET  /coupons/offers/{offer_id}            check a chosen offer is still available (pact creation;
+                                               offer_id is the Coupon.id stored as Pact.reward_coupon_id)
     GET  /coupons/wallet                       the signed-in member's coupons
     POST /coupons/{coupon_id}/reveal           open a surprise reward
     POST /coupons/{coupon_id}/redeem           "Use coupon"
@@ -23,10 +24,12 @@ from coupon_catalog.reward_rules import PactOutcome
 router = APIRouter(prefix="/coupons", tags=["coupons"])
 
 
-def current_user(x_user_id: Optional[str] = Header(default=None)) -> str:
-    if not x_user_id:
+def current_user(x_user_id: Optional[str] = Header(default=None)) -> int:
+    # main.py overrides this with the logged-in user; services accept the id as int or text
+    try:
+        return int(x_user_id)  # our User.id
+    except (TypeError, ValueError):
         raise HTTPException(status_code=401, detail="Pick who you are first.")
-    return x_user_id
 
 
 @router.get("/offers")
@@ -43,12 +46,12 @@ def offer(offer_id: int):
 
 
 @router.get("/wallet")
-def wallet(user_id: str = Depends(current_user)):
+def wallet(user_id: int = Depends(current_user)):
     return service.wallet(user_id)
 
 
 @router.post("/{coupon_id}/reveal")
-def reveal(coupon_id: int, user_id: str = Depends(current_user)):
+def reveal(coupon_id: int, user_id: int = Depends(current_user)):
     try:
         return service.reveal(coupon_id, user_id)
     except service.CouponError as e:
@@ -56,7 +59,7 @@ def reveal(coupon_id: int, user_id: str = Depends(current_user)):
 
 
 @router.post("/{coupon_id}/redeem")
-def redeem(coupon_id: int, user_id: str = Depends(current_user)):
+def redeem(coupon_id: int, user_id: int = Depends(current_user)):
     try:
         return service.redeem(coupon_id, user_id)
     except service.CouponError as e:

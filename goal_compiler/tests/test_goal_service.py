@@ -25,7 +25,7 @@ def test_precheck_never_calls_ai(fake_agent):
 
 
 def test_seeded_goal_is_reused_without_ai(fake_agent):
-    assert service.seed_saved_rules() == 9
+    assert service.seed_saved_rules() == 11
     assert service.seed_saved_rules() == 0  # idempotent
     result = service.compile_goal("I want to go to bed at a consistent time!")
     assert result.source == "saved"
@@ -113,8 +113,43 @@ def test_research_notes_are_used_and_optional(fake_agent):
     assert service.compile_goal("be a stronger walker", research=True).source == "compiled"
 
 
-def test_rows_record_model_and_source(fake_agent):
+def test_rows_use_the_shared_goalrule_table(fake_agent):
     fake_agent.rules = [make_rule()]
     result = service.compile_goal("move more")
     row = store.get_row(result.rule_id)
-    assert row.model == "fake-model" and row.source == "compiled"
+    assert type(row).__name__ == "GoalRule" and row.measurable is True
+    assert row.normalized_text == "move more"
+    service.reject(result.rule_id, "too easy")
+    assert store.get_row(result.rule_id).rejection_note == "too easy"
+
+
+def test_rule_json_is_readable_by_the_scoring_engine(fake_agent):
+    from scoring_engine.rule_adapter import parse_rule
+
+    service.seed_saved_rules()
+    for saved in service.list_saved():
+        spec = parse_rule(store.get_row(saved.rule_id).rule_json)
+        assert spec.days_required == saved.rule.days_required
+
+
+def test_hand_made_rows_are_ignored(goal_db, fake_agent):
+    from sqlmodel import Session
+    from DB.goal_DB.models import GoalRule
+
+    with Session(goal_db) as s:
+        s.add(GoalRule(goal_text="x", normalized_text="x", rule_json="{}", user_approved=True))
+        s.commit()
+    assert service.list_saved() == []
+
+
+def test_get_rule_inside_the_callers_session(goal_db, fake_agent):
+    from sqlmodel import Session
+
+    from DB.goal_DB.models import GoalRule
+    from goal_helpers import make_rule as mk
+
+    with Session(goal_db) as s:  # an uncommitted row, as pact_services sees it mid-transaction
+        row = GoalRule(goal_text="g", normalized_text="g", rule_json=mk().model_dump_json())
+        s.add(row)
+        s.flush()
+        assert service.get_rule(row.id, session=s).conditions[0].metric == "steps"

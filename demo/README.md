@@ -49,6 +49,67 @@ If there is no data at all, the real participants need a sync first:
 **Dates:** the demo pacts are dated around the last real data. The gym race's last day is
 **Dec 6**, so it stays active through Dec 6 and the app ends it automatically on Dec 7.
 
+## 1b. Presenting from another laptop (e.g. Bilal's Mac, with the iPhone app)
+
+**On Jay's laptop** (where the real data is), make a copy to send:
+
+```powershell
+.venv\Scripts\python -m demo.make_copy --keep "Jay"     # -> DB\dataiopact_share.db
+```
+
+It keeps all data, pacts and scores. Every real participant except the presenters named with
+`--keep` becomes **"Participant N"**, and all logins are removed. Send the file **directly**
+(AirDrop, USB, a private message), never as a public link, and never commit it.
+
+**On the Mac**, in Terminal from the BioPact folder (first time: `git clone
+https://github.com/Jay-Damodaran/BioPact.git`):
+
+```bash
+git checkout main && git pull
+python3 -m venv .venv                                 # first time only
+.venv/bin/pip install -r requirements.txt             # first time only
+
+# Use the copy as the database (stop the app first if it is running: Ctrl+C)
+rm -f DB/data/biopact.db-wal DB/data/biopact.db-shm   # leftovers from the old database
+mv DB/data/biopact.db DB/data/biopact_old.db 2>/dev/null   # keep the old one, just in case
+cp ~/Downloads/biopact_share.db DB/data/biopact.db
+
+# .env: must contain DEMO_MODE=true. Leave SENSORBIO_ORG_API_KEY out (no syncing needed).
+grep -q "^DEMO_MODE=true" .env 2>/dev/null || echo "DEMO_MODE=true" >> .env
+
+.venv/bin/python -m demo.claim_account "Jay"          # Jay: your own email + a password
+.venv/bin/python -m demo.check                        # must end with READY
+.venv/bin/python -m uvicorn main:app --port 8000      # leave this running
+```
+
+No need to run `data_sync.seed` or `demo.seed_pacts` on the Mac: the copy already has
+the demo people and pacts. (Rerunning them is harmless.) Real participants other than the
+presenters can't claim a login on the Mac, because their names are pseudonymised there.
+
+**The iPhone app (Xcode):**
+1. Open `ios/BioPact.xcodeproj`, pick an iPhone simulator at the top, press **⌘R**.
+2. In the app: **Account** tab → **Server** → turn on **Use live data**, keep
+   `http://localhost:8000`.
+3. **Log in**: tap **Show demo people** and tap a name (e.g. Maya), or type an email and
+   password (Jay: the ones from `demo.claim_account`). To switch person: **Log out** on the
+   same screen, then log in again.
+
+**What to show where:** the iPhone app covers pacts, leaderboards (places and progress),
+rewards and making a new pact. It has no Season replay, Report button or live cheers, and
+its leaderboards don't show race totals. Show those in **Safari on the Mac** at
+**http://127.0.0.1:8000** (same server, same logins):
+
+| Step below | iPhone app | Safari (web app) |
+|---|---|---|
+| 1. Season replay | - | ✓ |
+| 2. Steps showdown | ✓ **Pact** tab (or Today), pick *Beat your normal steps* | ✓ |
+| 2.4 Cheer, 3. Report | - | ✓ |
+| 4. Gym race (Sam's **0** total) | places only | ✓ shows the totals |
+| 5. Sleep and solo | ✓ | ✓ |
+| 6. Maya's win: **Rewards** tab → **Open reward** | ✓ | ✓ |
+| 6b. Jay's real pact | ✓ | ✓ |
+| 7. New pact: **Goals** tab | ✓ | ✓ |
+
 ## 2. The demo, click by click (about 5 minutes)
 
 Every screen starts from the **Pacts** tab (bottom bar, or the BioPact logo).

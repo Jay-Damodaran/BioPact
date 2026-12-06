@@ -154,10 +154,17 @@ def days_with_data(session: Session, pact_id: int, user_id: int) -> int:
 
 
 def days_met(session: Session, pact_id: int, user_id: int) -> int:
-    """Days the member reached their goal (progress >= 1). Used for "beat their normal"."""
+    """Days the member reached their goal (progress >= 1)."""
     stmt = select(func.count()).select_from(DailyScore).where(
         DailyScore.pact_id == pact_id, DailyScore.user_id == user_id,
         DailyScore.progress >= 1.0)
+    return session.exec(stmt).one()
+
+
+def days_excused(session: Session, pact_id: int, user_id: int) -> int:
+    """Low-recovery rest days the scoring engine excused; they don't count against the goal."""
+    stmt = select(func.count()).select_from(DailyScore).where(
+        DailyScore.pact_id == pact_id, DailyScore.user_id == user_id, DailyScore.excused == True)  # noqa: E712
     return session.exec(stmt).one()
 
 
@@ -181,14 +188,17 @@ def issue_sponsor_coupons(pact_id: int, category: Optional[str], reward_choice: 
 
 
 def resolve_friend_rewards(pact_id: int, standings: list[dict]) -> list[dict]:
-    """Hand the final places to user_defined_rewards. standings = [{user_id, place, beat_normal, team_won}]."""
+    """Hand the final places to user_defined_rewards. standings = [{user_id, place, met_goal, team_won}].
+
+    Bilal's MemberStanding calls the field `beat_normal`; it means "met the goal on enough
+    days over the whole pact", not "did better than their own normal"."""
     try:
         from user_defined_rewards.service import MemberStanding, resolve  # Bilal
     except ImportError:
         return []
     outcomes = resolve(str(pact_id), [
         MemberStanding(user_id=str(s["user_id"]), place=s["place"],
-                       beat_normal=s["beat_normal"], team_won=s["team_won"])
+                       beat_normal=s["met_goal"], team_won=s["team_won"])
         for s in standings
     ])
     return [o.model_dump() if hasattr(o, "model_dump") else dict(o) for o in outcomes]

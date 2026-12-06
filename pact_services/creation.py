@@ -45,11 +45,13 @@ def create_pact(
     if not rule.trackable:
         raise PactError("This goal can't be tracked with the wristband, so it can't become a pact.")
 
-    if ranking_mode == RankingMode.RAW and rule.private:
+    if mode != PactMode.SOLO and ranking_mode == RankingMode.RAW and rule.private:
         raise PactError("This goal uses private health data, so it can't be a head-to-head race. "
                         "Try \"Beat your normal\" instead.")
 
     if mode == PactMode.SOLO:
+        # Solo has no one to beat: you win by meeting the goal, which completion measures.
+        ranking_mode = RankingMode.COMPLETION
         size = 1
     elif mode == PactMode.FRIENDS:
         size = max_members or DEFAULT_FRIENDS_SIZE

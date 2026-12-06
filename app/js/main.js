@@ -367,7 +367,7 @@ async function screenNewSetup() {
         <label class="choice"><input type="radio" name="mode" value="matched">
           <span><strong>Match me</strong><span class="muted small">Join 3–5 people at a similar fitness level.</span></span></label>
         <label class="choice"><input type="radio" name="mode" value="solo">
-          <span><strong>Just me</strong><span class="muted small">Beat your own normal. Starts today.</span></span></label>
+          <span><strong>Just me</strong><span class="muted small">Hit your goal on enough days to win. Starts today.</span></span></label>
       </div>
 
       <div id="friends-only" class="stack">
@@ -428,7 +428,7 @@ async function screenNewSetup() {
         return go("#/");
       }
       const reward = form.querySelector("input[name=reward]:checked").value;
-      const ranking = mode === "friends" ? form.querySelector("input[name=ranking]:checked").value : "improvement";
+      const ranking = mode === "friends" ? form.querySelector("input[name=ranking]:checked").value : "completion";
       const share = view.querySelector("#share").checked;
       if (ranking === "raw" && !share) throw new Error("Tick the box to share your totals, or pick another way to rank.");
       const pact = await api.post("/pacts", {

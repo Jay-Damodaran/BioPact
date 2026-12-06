@@ -210,7 +210,7 @@ def test_first_place_wins_and_ties_share_it():
         result = settlement.settle(s, pact.id)  # second call: no duplicate grants
         assert sorted(result["winners"]) == sorted([ana, bo])
         assert result["places"][cy] == 3
-        assert result["team_won"] is True  # 2 of 3 beat their normal
+        assert result["team_won"] is True  # 2 of 3 met the goal
         assert len(store.grants_for_pact(s, pact.id)) == 2
 
 
@@ -230,10 +230,48 @@ def test_solo_member_wins_only_by_meeting_the_goal():
         rule = add_rule(s)
         ana, bo = add_user(s), add_user(s, "Bo")
         done, short = _solo(s, ana, rule), _solo(s, bo, rule)
-        _score(s, done.id, ana, rank=1, total=7, days_met=5)
-        _score(s, short.id, bo, rank=1, total=3, days_met=2)
+        assert done.ranking_mode == RankingMode.COMPLETION  # solo is always completion
+        _score(s, done.id, ana, rank=1, total=1.0, days_met=5)
+        _score(s, short.id, bo, rank=1, total=0.4, days_met=2)
         assert lifecycle.end_now(s, done.id)["winners"] == [ana]
         assert lifecycle.end_now(s, short.id)["winners"] == []
+
+
+def test_a_long_solo_pact_is_not_won_after_one_good_week():
+    """Jay's review: 5 good days used to win a 4-week "5 of 7 days" solo pact."""
+    with session_scope() as s:
+        ana = add_user(s)
+        pact = creation.create_pact(s, ana, add_rule(s), PactMode.SOLO, today=TODAY,
+                                    period_days=28)
+        membership.join(s, pact.id, ana)
+        # The scoring engine scales "days required" to 28 days: 5 good days is about 25%.
+        _score(s, pact.id, ana, rank=1, total=0.25, days_met=5, days=28)
+        assert lifecycle.end_now(s, pact.id)["winners"] == []
+
+
+def test_days_needed_scale_with_the_pact_length_and_rest_days():
+    with session_scope() as s:
+        ana = add_user(s)
+        week = _friends(s, ana, add_rule(s))
+        month = creation.create_pact(s, ana, add_rule(s, "Walk more"), PactMode.FRIENDS,
+                                     today=TODAY, period_days=28)
+        assert settlement.days_needed(week, None) == 5
+        assert settlement.days_needed(month, None) == 20
+        assert settlement.days_needed(month, None, excused=7) == 15
+
+
+def test_group_members_meet_the_goal_only_over_the_whole_pact():
+    with session_scope() as s:
+        ana, bo = add_user(s), add_user(s, "Bo")
+        pact = creation.create_pact(s, ana, add_rule(s), PactMode.FRIENDS, today=TODAY,
+                                    period_days=28, ranking_mode=RankingMode.IMPROVEMENT)
+        membership.join(s, pact.id, ana)
+        membership.join(s, pact.id, bo)
+        _score(s, pact.id, ana, rank=1, total=1.5, days_met=20, days=28)
+        _score(s, pact.id, bo, rank=2, total=0.5, days_met=5, days=28)
+        result = lifecycle.end_now(s, pact.id)
+        assert result["winners"] == [ana]
+        assert result["met_goal"] == [ana]
 
 
 def test_no_scores_means_no_winner():

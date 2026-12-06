@@ -67,3 +67,17 @@ def test_background_loop_stops(monkeypatch):
     deadline.wait(0.2)
     stop.set()
     assert calls  # ran at least once, and set() ends the thread
+
+
+def test_sync_routes_need_a_signed_in_user(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from data_sync import routes
+    monkeypatch.setattr(routes, "refresh", lambda: None)
+    app = FastAPI()
+    app.include_router(routes.router)
+    client = TestClient(app)
+    assert client.post("/api/sync").status_code == 401
+    assert client.get("/api/sync").status_code == 401
+    assert client.get("/api/sync", headers={"X-User-Id": "1"}).status_code == 200

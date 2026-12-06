@@ -184,15 +184,18 @@ input.code { text-transform: uppercase; letter-spacing: .3em; font-size: 1.4rem;
 .replay-link { display: flex; align-items: center; gap: 12px; margin: 16px 0 4px; }
 .replay-link span span { display: block; }
 .replay-icon { font-size: 1.6rem; }
-.replay-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; }
+.view.wide { max-width: 1100px; }
+.replay-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: stretch; }
+@media (max-width: 720px) { .replay-grid { grid-template-columns: 1fr; } }  /* phones: one under another */
 .replay-col .tag { margin: 0; }
 .replay-winner { display: flex; gap: 8px; align-items: center; background: var(--gold-soft); color: var(--ink);
   border-radius: 12px; padding: 10px 12px; }
 .replay-list { list-style: none; margin: 0; padding: 0; }
-.replay-list li { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: center;
+.replay-list li { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: center;
   padding: 8px 0; border-top: 1px solid var(--line); }
 .replay-list li:first-child { border-top: none; }
-.replay-name { font-weight: 600; }
+.replay-name { font-weight: 600; display: block; }
+.replay-score { display: block; }
 a.chip { text-decoration: none; color: inherit; }
 .replay-link { text-decoration: none; color: inherit; }
 .chip.on { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }

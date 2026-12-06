@@ -18,10 +18,12 @@ before building, and write it down in the owning folder's README.
 
 | From | To | What |
 |---|---|---|
-| Bilal `goal_compiler` | Jay `scoring_engine`, Reyan `pact_services.creation` | The rule JSON format (Bilal owns it) |
+| Bilal `goal_compiler` | Jay `scoring_engine`, Reyan `pact_services.creation` | The rule format (`goal_compiler/schema.py`, Bilal owns it), `service.get_rule(rule_id)`, and what a rule means: `rules.evaluate_day` / `evaluate_period` (Jay scores with these, so scores and "test on my past data" always agree). Details: `goal_compiler/README.md` |
+| Jay `DB`, `scoring_engine` | Bilal `goal_compiler` | `DB/metric_catalogue.json` (same format as `goal_compiler/agent/sample_metric_catalogue.json`), `scoring_engine.get_daily_values(user_id, days)`, `get_baselines(user_id)`, optional `get_low_recovery_dates(user_id, days)` |
 | Jay `scoring_engine` | Reyan `pact_services` (membership, matchmaking, settlement) | Baselines, tiers and daily scores, read from the database (Jay owns them) |
 | Jay `DB` | Everyone | Table models (Jay owns them) |
-| Bilal `coupon_catalog`, `user_defined_rewards` | Reyan `pact_services.settlement` | Offers and friend rewards |
+| Bilal `goal_compiler`, `coupon_catalog`, `user_defined_rewards` | Reyan `pact_services` (creation, settlement) | Ranking: `rules.ranking_score(rule, days, mode)` + `rules.places(scores)` (mode = the creator's "improvement" or "raw"). Creation: `coupon_catalog.service.check_offer_choice(offer_id)` when the creator picks a reward. Settlement: `coupon_catalog.service.issue_rewards(PactOutcome)` (first place), `user_defined_rewards.service.resolve(pact_id, [MemberStanding])`, `debrief.facts_for_member` + `write_debrief` |
+| Reyan `pact_services.membership` | Bilal `user_defined_rewards` | `is_member(pact_id, user_id) -> bool` |
 | Reyan `pact_services.membership` | Jay `fair_play`, Reyan `messaging` | Who is in which pact; flag or remove a member |
 | Reyan `login_consent` | Reyan `pact_services.membership` | Consent check before anyone joins |
 

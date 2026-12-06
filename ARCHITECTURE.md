@@ -145,7 +145,7 @@ flowchart LR
     SE -->|daily scores, rankings| SCORES[("scores table")]
 
     SCORES -->|results at pact end| SET["settlement<br/>(in /pact_services)"]
-    COUP[("coupons_DB")] -->|offers| SET
+    SET -->|issue_reward| COUP[("coupons_DB")]
     UDR["/user_defined_rewards"] -->|friend rewards| SET
     SET -->|reward grants, tier changes| PACTS
 
@@ -171,17 +171,24 @@ Each store has one writer, so two agents never write the same table.
 | `bioprofiles_DB` (baselines, tiers) | `/scoring_engine` | `/pact_services` (membership, matchmaking) |
 | scores table (daily scores, rankings) | `/scoring_engine` | `/pact_services` (settlement), `/app` |
 | `pacts_DB` (pacts, members, invites, match_queue, reward grants) | `/pact_services` (`store.py` only) | `/scoring_engine`, `/messaging`, `/app` |
-| `coupons_DB` (offers) | `/coupon_catalog` | `/pact_services` (settlement), `/app` |
+| `coupons_DB`: offers and issued coupons (`coupon_offers`, `coupon_issued`) | `/coupon_catalog` (settlement calls `issue_reward`) | `/app` (wallet), sponsors (totals only) |
+| `coupons_DB`: friend-defined rewards (`pact_user_rewards`, `pact_user_reward_acceptances`) | `/user_defined_rewards` | `/pact_services` (settlement calls `resolve`), `/app` |
 | consent records, users | `/login_consent` | `/pact_services` |
 | fair-play reports and flags | `/fair_play` | `/pact_services` |
 | cheers | nobody: held in memory until delivered once | — |
 
 ## 5. Decisions still open
 
-1. **One SQLite file or several?** The diagrams name `goal_DB`, `bioprofiles_DB`, `pacts_DB` and `coupons_DB` as logical stores. They can be tables in one file, which makes joins (leaderboards need pacts + scores + users) much simpler.
+1. ~~One SQLite file or several?~~ **Decided (Jay, 2026-12-05): one file**, `DB/data/biopact.db` (`configs.DB_PATH`). `goal_DB`, `bioprofiles_DB`, `pacts_DB` and `coupons_DB` are groups of tables inside it; each module prefixes its table names.
 2. **Login:** our own users table, or "Sign in with SensorBio" (OAuth). OAuth needs a `client_id` and `client_secret` from SensorBio staff.
 3. **Scores as an input to settlement:** the scoring engine writes daily scores to a table that pact services reads. Pact services never calculates scores itself.
 4. **Tiers:** calculated by the scoring engine and stored in `bioprofiles_DB`. Matchmaking and membership only read them.
+
+## Decisions made (Jay, 2026-12-05)
+
+- **One database file** (see 1 above).
+- **Rewards go to first place.** The pact creator picks how first place is decided: improvement from each person's own baseline, or raw performance (`goal_compiler.rules.ranking_score` + `places`; ties share first).
+- **The pact creator picks the coupon:** a surprise from the catalogue (fits the goal, hidden until opened), or a specific offer chosen up front.
 
 ## Not on the whiteboard yet
 

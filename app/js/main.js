@@ -233,6 +233,7 @@ async function screenHome() {
       <div class="card empty"><div class="big">🤝</div><p>No pacts yet.</p>
         <p class="muted small">Go solo, invite friends, or get matched with people at your level.</p></div>`}
     ${ended.length ? `<p class="section-title">Finished</p><div class="stack">${ended.map(pactCard).join("")}</div>` : ""}
+    <div class="row" style="margin-top:16px"><button class="btn small ghost" id="sync">↻ Sync my wristband</button></div>
     ${me.demo_mode ? `<p class="section-title">Demo controls</p>
       <div class="row"><button class="btn small ghost" id="run-match">Run matchmaking</button>
       <button class="btn small ghost" id="advance">Start/end pacts on schedule</button></div>` : ""}`);
@@ -241,6 +242,19 @@ async function screenHome() {
     await api.del(`/match/queue/${b.dataset.unqueue}`).catch(e => toast(e.message));
     route();
   }));
+  const sync = view.querySelector("#sync");
+  sync.addEventListener("click", async () => {
+    sync.disabled = true; sync.textContent = "Syncing…";
+    try {
+      await api.post("/api/sync");
+      for (let i = 0; i < 60; i++) {  // up to about 2 minutes
+        await new Promise(r => setTimeout(r, 2000));
+        const st = await api.get("/api/sync");
+        if (!st.running) { toast(st.last_error ? "Sync didn't finish. Try again later." : "Up to date"); break; }
+      }
+      route();
+    } catch (e) { toast(e.message); sync.disabled = false; sync.textContent = "↻ Sync my wristband"; }
+  });
   const run = view.querySelector("#run-match");
   if (run) run.addEventListener("click", async () => {
     try { const r = await api.post("/demo/match/run"); toast(`${r.new_pacts.length} new matched pact(s)`); route(); }
@@ -453,8 +467,18 @@ async function screenNewSetup() {
 
 // --- Pact page ------------------------------------------------------------------
 
+// Friendly names for the "your data looked unusual" note (only ever shown to that person).
+const METRIC_LABELS = { steps: "steps", step_distance_mi: "distance", step_active_min: "active minutes",
+  workout_minutes: "workout minutes", sleep_duration_min: "sleep", time_in_bed_min: "time in bed",
+  active_calories: "active calories" };
+
 async function screenPact(id, params) {
-  const p = await api.get(`/pacts/${id}`);
+  const [p, fair] = await Promise.all([
+    api.get(`/pacts/${id}`),
+    api.get(`/fair-play/pacts/${id}`).catch(() => ({})),  // Jay's fair play; optional
+  ]);
+  const underReview = uid => !!(fair[String(uid)] && fair[String(uid)].under_review);
+  const myUnusual = (fair[String(me.id)] && fair[String(me.id)].unusual) || [];
   const t = pactTiming(p);
   // Bars run from the lowest score to the highest, so "below my normal" (negative) scores still draw.
   const scored = p.members.filter(m => m.points !== null).map(m => m.points);
@@ -503,12 +527,17 @@ async function screenPact(id, params) {
         <li>
           <span class="place ${m.place && m.place <= 3 ? "p" + m.place : ""}">${m.place || "–"}</span>
           <div><strong>${esc(m.display_name)}</strong>${m.is_me ? '<span class="me-tag">YOU</span>' : ""}${m.won ? " 🏆" : ""}
+            ${underReview(m.user_id) ? '<span class="badge grey review">Under review</span>' : ""}
             ${p.shows_numbers && totalText(m) ? `<span class="total">${esc(totalText(m))}</span>` : ""}
             <div class="bar"><span style="width:${barPct(m)}%"></span></div></div>
           ${m.is_me || p.mode === "solo" || p.status === "ended" ? `<span class="small muted">${p.shows_numbers ? "" : (m.points ?? "")}</span>`
-            : `<button class="btn small secondary" data-cheer="${m.user_id}" data-name="${esc(m.display_name)}">Cheer</button>`}
+            : `<div class="row-actions"><button class="btn small secondary" data-cheer="${m.user_id}" data-name="${esc(m.display_name)}">Cheer</button>
+               <button class="report-btn" data-report="${m.user_id}" data-name="${esc(m.display_name)}">Report</button></div>`}
         </li>`).join("")}</ol>
     </div>
+    ${myUnusual.length ? `<p class="privacy"><span>👀</span><span>${myUnusual.map(u =>
+      `Your ${esc(METRIC_LABELS[u.metric] || "numbers")} on ${esc(fmtDay(u.day))} looked unusual.`).join(" ")}
+      If that's right, there's nothing to do. Only you can see this.</span></p>` : ""}
     <p class="privacy"><span>🔒</span><span>${p.shows_numbers
       ? "Head-to-head: everyone here agreed to share their totals for this goal. Heart rate and HRV always stay private."
       : "Members see places and points against each person's own normal. Raw health data and heart-rate variability stay private."}</span></p>
@@ -539,6 +568,8 @@ async function screenPact(id, params) {
 
   view.querySelectorAll("[data-cheer]").forEach(b => b.addEventListener("click", () =>
     openCheer(Number(id), Number(b.dataset.cheer), b.dataset.name)));
+  view.querySelectorAll("[data-report]").forEach(b => b.addEventListener("click", () =>
+    openReport(Number(id), Number(b.dataset.report), b.dataset.name)));
 
   const leave = view.querySelector("#leave");
   if (leave) leave.addEventListener("click", async () => {
@@ -548,6 +579,30 @@ async function screenPact(id, params) {
   const end = view.querySelector("#end");
   if (end) end.addEventListener("click", async () => {
     try { await api.post(`/demo/pacts/${id}/end`); route(); } catch (e) { toast(e.message); }
+  });
+}
+
+let reasonsCache = null;
+async function openReport(pactId, userId, name) {
+  try { reasonsCache = reasonsCache || await api.get("/fair-play/reasons"); }
+  catch (e) { return toast("Reporting isn't available right now."); }
+  const s = sheet(`
+    <h2>Report ${esc(name)}?</h2>
+    <p class="muted small">Tell us what seems unfair. ${esc(name)} won't see who reported them. Nobody is removed on a report alone: we also check their data.</p>
+    <div class="choices">${Object.entries(reasonsCache).map(([code, label], i) => `
+      <label class="choice"><input type="radio" name="reason" value="${esc(code)}" ${i === 0 ? "checked" : ""}>
+        <span>${esc(label)}</span></label>`).join("")}</div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="send-report">Send report</button>
+      <button class="btn ghost" id="cancel-report">Cancel</button></div>
+    <p class="error" id="report-err" hidden></p>`);
+  s.el.querySelector("#cancel-report").addEventListener("click", s.close);
+  s.el.querySelector("#send-report").addEventListener("click", async () => {
+    try {
+      await api.post("/fair-play/reports", { pact_id: pactId, reported_user_id: userId,
+        reason: s.el.querySelector("input[name=reason]:checked").value });
+      s.close();
+      toast("Report received. Thanks for keeping it fair.");
+    } catch (e) { showError(s.el.querySelector("#report-err"), e); }
   });
 }
 

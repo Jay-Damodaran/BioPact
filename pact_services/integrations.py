@@ -8,6 +8,7 @@ Bilal's modules are imported lazily: until his branch is merged, pact_services f
 back to Jay's tables so the app still runs.
 """
 from dataclasses import dataclass
+from datetime import date
 from typing import Optional
 
 from sqlmodel import Session, func, select
@@ -17,6 +18,7 @@ from DB.bioprofiles_DB.models import UserTier
 from DB.coupons_DB.models import Coupon
 from DB.goal_DB.models import GoalRule
 from DB.scores_DB.models import DailyScore, PactStanding
+from scoring_engine.interface import check_eligibility
 from scoring_engine.rule_adapter import RuleError, parse_rule  # Jay: the one reader of rule JSON
 from scoring_engine.tiers import N_TIERS
 
@@ -95,6 +97,23 @@ def get_rule_info(session: Session, rule_id: int) -> Optional[RuleInfo]:
     return RuleInfo(rule_id=rule_id, title=row.goal_text, summary=row.goal_text, category=None,
                     trackable=row.measurable and row.user_approved is not False,
                     metric=metric, lower_is_better=lower)
+
+
+def eligibility_problems(session: Session, rule_id: int, user_id: int,
+                         as_of: Optional[date] = None) -> list[str]:
+    """Why this person can't take on this goal yet; [] when they can.
+
+    Jay's check: goals relative to your normal need a usable normal (a few days of data,
+    and above zero for "% of normal"). Messages mention only the person's own data.
+    as_of: the last day the normal may use (the day before the pact starts); None = yesterday.
+    """
+    row = session.get(GoalRule, rule_id)
+    if row is None:
+        return []
+    try:
+        return check_eligibility(row.rule_json, user_id, engine=session.get_bind(), as_of=as_of)
+    except RuleError:
+        return []  # not scorable: creation already refuses untrackable goals
 
 
 def _primary(rule_json) -> tuple[Optional[str], bool]:

@@ -15,3 +15,11 @@ the rule → set up: solo / friends / match me, ranking, length, reward) → pac
 - Privacy: shows places and points only, never other members' raw health values.
 
 Run: `DEMO_MODE=true .venv/bin/uvicorn main:app --reload`, open http://127.0.0.1:8000
+
+## Fair play and sync (Jay's endpoints)
+
+- **Report** link on other members' rows: reasons from `GET /fair-play/reasons`, sent with
+  `POST /fair-play/reports`. The reporter only ever sees "Report received".
+- **Under review** badge from `GET /fair-play/pacts/{id}`. The signed-in person alone also
+  sees a gentle note when their own data looked unusual (metric and day, no values).
+- **Sync my wristband** on the home screen: `POST /api/sync`, then polls `GET /api/sync`.

@@ -15,7 +15,7 @@ with session_scope(engine) as session:   # commits, or rolls back on error
 
 | Module | Tables | Written by |
 |---|---|---|
-| `users_DB/models.py` | `User`, `Consent` | login_consent |
+| `users_DB/models.py` | `User`, `Consent`, `Credential` (email + password hash) | login_consent |
 | `bioprofiles_DB/models.py` | `DailyMetric` | data_sync |
 | `bioprofiles_DB/models.py` | `Baseline`, `UserTier` | scoring_engine |
 | `goal_DB/models.py` | `GoalRule` | goal_compiler |

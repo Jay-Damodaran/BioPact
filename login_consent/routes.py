@@ -43,10 +43,13 @@ def _me(session: Session, user_id: int) -> dict:
 
 class SignupBody(BaseModel):
     display_name: str
+    email: str
+    password: str
 
 
-class DemoLoginBody(BaseModel):
-    user_id: int
+class LoginBody(BaseModel):
+    email: str
+    password: str
 
 
 class ConsentBody(BaseModel):
@@ -58,7 +61,7 @@ class ConsentBody(BaseModel):
 def signup(body: SignupBody, response: Response):
     with session_scope() as session:
         try:
-            user = service.create_user(session, body.display_name)
+            user = service.sign_up(session, body.display_name, body.email, body.password)
         except service.LoginError as e:
             raise HTTPException(status_code=422, detail=str(e))
         result = _me(session, user.id)
@@ -66,25 +69,25 @@ def signup(body: SignupBody, response: Response):
     return result
 
 
-@router.get("/demo-users")
-def demo_users():
-    """The demo "who are you?" list. Only names and our own IDs; off unless DEMO_MODE."""
-    if not configs.DEMO_MODE:
-        raise HTTPException(status_code=404, detail="Not available.")
+@router.post("/login")
+def login(body: LoginBody, response: Response):
     with session_scope() as session:
-        return [{"id": u.id, "display_name": u.display_name} for u in service.list_users(session)]
-
-
-@router.post("/demo-login")
-def demo_login(body: DemoLoginBody, response: Response):
-    if not configs.DEMO_MODE:
-        raise HTTPException(status_code=404, detail="Not available.")
-    with session_scope() as session:
-        if service.get_user(session, body.user_id) is None:
-            raise HTTPException(status_code=404, detail="No such person.")
-        result = _me(session, body.user_id)
-    _set_cookie(response, body.user_id)
+        try:
+            user_id = service.log_in(session, body.email, body.password)
+        except service.LoginError as e:
+            raise HTTPException(status_code=401, detail=str(e))
+        result = _me(session, user_id)
+    _set_cookie(response, user_id)
     return result
+
+
+@router.get("/demo-accounts")
+def demo_accounts():
+    """Demo mode only: the demo people's emails and their shared demo password, for the login screen."""
+    if not configs.DEMO_MODE:
+        raise HTTPException(status_code=404, detail="Not available.")
+    with session_scope() as session:
+        return {"emails": service.ensure_demo_accounts(session), "password": service.DEMO_PASSWORD}
 
 
 @router.post("/logout")

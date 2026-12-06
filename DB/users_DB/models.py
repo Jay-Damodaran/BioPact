@@ -1,4 +1,4 @@
-"""Users and consent records. Written by login_consent (Reyan); read by pact_services.
+"""Users, consent records and login credentials. Written by login_consent (Reyan); read by pact_services.
 
 `User.id` is our own ID and is the only user ID that may appear in URLs, API
 responses or the browser. `sensorbio_user_id` stays on the server: data_sync uses
@@ -28,3 +28,16 @@ class Consent(SQLModel, table=True):
     share_progress: bool = True  # progress vs own baseline, shown to pact members
     share_raw_values: bool = False  # raw numbers (never HRV/stress) shown to members
     accepted_at: datetime = Field(default_factory=utc_now)
+
+
+class Credential(SQLModel, table=True):
+    """Email and password hash for logging in. One per user.
+
+    The password itself is never stored: only a salted scrypt hash (login_consent/passwords.py).
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", unique=True, index=True)
+    email: str = Field(unique=True, index=True)  # lowercased
+    password_hash: str
+    created_at: datetime = Field(default_factory=utc_now)

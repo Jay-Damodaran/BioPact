@@ -52,6 +52,10 @@ conflicts with the notes, this file wins. Add a line when you decide something.
 - **Load cap:** if last week's training load is more than ~1.5× the person's average week
   over the last 4 weeks, training above that level earns no points (Gabbett 2016: injury
   risk rises with sudden spikes). Needs ~4 weeks of history; the demo uses simulated history.
+  **It never blocks the goal itself (Jay, Dec 5):** the allowed weekly amount is at least
+  what the goal asks for, and the cap applies only in raw and improvement ranking (in
+  completion, going past the goal already earns nothing). It only stops training beyond
+  the goal. Ramping goals up gradually (2 -> 3 -> 4 a week) is a post-hackathon idea.
 - **Rest days are excused, not rewarded:** a low-recovery rest day is left out of the target
   ("doesn't count against you") rather than counting as a success, so resting can't win
   a 1st-place reward. Limit: 2 excused days per calendar week.

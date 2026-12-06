@@ -54,8 +54,97 @@ conflicts with the notes, this file wins. Add a line when you decide something.
   risk rises with sudden spikes). Needs ~4 weeks of history; the demo uses simulated history.
 - **Rest days are excused, not rewarded:** a low-recovery rest day is left out of the target
   ("doesn't count against you") rather than counting as a success, so resting can't win
-  a 1st-place reward. Limit: 2 excused days per week.
-- Not decided / not building unless asked: the medication toggle from the research notes.
+  a 1st-place reward. Limit: 2 excused days per calendar week.
+  - "Low recovery" = SensorBio recovery score ≤ 33/100 (22% of real days in our data) and
+    the day's goal was missed.
+  - **On by default only for exercise goals** (workouts, active minutes, active and workout
+    calories), the same list as the load cap. Off for sleep and steps: SensorBio's
+    recovery score is built largely from last night's sleep, so a short night would
+    excuse itself. A rule can switch it on explicitly.
+- **No medication toggle** in this prototype (decided by Jay, Dec 5).
+
+## Scoring details (Jay, Dec 5)
+
+- **Goal types** the engine handles: more is better (`at_least`), less is better
+  (`at_most`), and consistency (`consistent`). Each goal has a daily target and optionally
+  "N days a week" (e.g. gym 4×/week: a day qualifies or not).
+- **Sleep goals can be about duration or regularity.** Duration ("at least 7.5 h every
+  night") uses time actually asleep (light + deep + REM); time in bed is a separate metric.
+  Each night belongs to the morning it ends on.
+- **Sleep regularity** is measured against the person's own usual bedtime (median of the
+  nights before the pact), not a fixed clock time, so a regular night owl isn't penalised.
+  Each night scores by how far off usual it was against the rule's allowance (60 min off
+  with a 30 min allowance = 50%). "Asleep by 11 pm" is a different goal (less-is-better on bedtime).
+- **Completion:** each day earns its share of the target (6 h of 7.5 h = 80%), or 1/0 for
+  "N days a week" goals. Total = points ÷ days required, max 100%.
+- **Improvement:** each day is scored by how far above the person's normal they were, in
+  units of their usual day-to-day variation, capped at +2. Baselines use the median and
+  median absolute deviation so one unusual day barely moves them; at least 3 days needed.
+- **Missing days** (band not worn) score 0 in completion and raw, and **−1 in improvement**
+  (one step below normal), so taking the band off on bad days doesn't pay.
+- **Score caps** come in three forms: the rule's optional `cap` on raw values, the +2 limit
+  in improvement, and the 100% ceiling in completion.
+- **Ties** share a rank; members with no data rank last.
+
+## SensorBio data (Jay, Dec 5)
+
+- A day counts as **worn** only if it has steps, sleep or SensorBio scores. Calories alone
+  don't count: SensorBio estimates resting calories even for people who never wore the band.
+- A zero where zero is impossible (scores, sleep, a whole day of steps) means "no data" and
+  isn't stored. `workouts` is stored (including 0) only on worn days.
+- Real data available: 21 of 50 org users, Nov 22 – Dec 5. Too short for the load cap and
+  tiers, so the demo adds simulated history (marked `source="simulated"`).
+- **Metric catalogue** (`DB/bioprofiles_DB/metrics.py`) is the list rules may use. It follows
+  what the API can actually give; names match Bilal's catalogue, with units in the name
+  (`sleep_duration_min`, `resting_hr_bpm`, `resting_hrv_ms`). Every metric in Bilal's
+  catalogue can be produced.
+- **API coverage** (checked against the API spec and all 21 users with data, Dec 5):
+  - Workout minutes come from the details inside `/v1/activities` (active time, in seconds).
+    Every recorded activity is kept: exercise totals (`workouts`, `workout_minutes`),
+    sessions and minutes per type (gym, running, cycling, walking, yoga, pickleball),
+    meditation separately (`meditation_sessions`, `meditation_minutes`, not a workout),
+    and `spot_checks`.
+  - **Rule of thumb (Jay):** store every SensorBio measurement whose unit we know, so any
+    goal it can support is possible. Skipped only where the unit is unknown (per-activity
+    form, consistency, score, reps, distance, weight, cadence).
+  - Step distance arrives in km or miles depending on the user; stored as miles.
+  - Sleep also gives average heart rate, SpO2, breathing rate and HRV during sleep (stored, private).
+  - Not used: `/v1/timeseries/activity-normalized` (per-minute activity, undocumented scale,
+    6-hour windows: 4 extra calls per person per day), `/v1/timeseries/biometrics/cm`
+    (empty for everyone; likely needs the SDK's continuous mode), `/v1/insights` (empty).
+- **The mobile SDK** (iOS 18+ / Android 10+ native only) streams live heart rate, HRV, raw PPG
+  and ECG; the SDK key stays on our server and is exchanged at `POST /sdk/v1/token` for a
+  single-use user token. Not needed for the core app; only for a live demo such as the
+  bounce-back duel.
+- Open with Bilal: his catalogue marks `recovery_score` shareable; ours marks it private.
+
+## Goal compiler ↔ scoring engine split (Jay, Dec 5)
+
+Agreed after reviewing Bilal's `bilal/ai-rewards` branch:
+- **Rule format: Bilal's** (`goal_compiler/schema.py`: conditions, absolute / % of normal /
+  distance from normal, `days_required` per `period_days`). `scoring_engine/rule_adapter.py`
+  reads it; nothing else in the scoring engine depends on its shape.
+- **The scoring engine owns all scoring** (as on the whiteboard): checking a day, period
+  totals, ranking and winners. goal_compiler does not score. Bilal's scoring functions in
+  `goal_compiler/rules.py` (`evaluate_day`, `evaluate_period`, `ranking_score`, `places`,
+  the logic in `preview`) are replaced by calls to the scoring engine.
+- **Interfaces the scoring engine provides to goal_compiler:** `preview(rule, user_id, days)`
+  for "test this rule on my past data", plus `get_daily_values`, `get_baselines` and
+  `get_low_recovery_dates`. Calls go one way: goal_compiler → scoring_engine. The scoring
+  engine reads rules from the database and never calls goal_compiler.
+- **Score caps live in the engine**, not the rule (Bilal's format has no cap field):
+  `safeguards.SCORE_CAPS` per metric for "at least" goals (e.g. 25,000 steps, 9 h sleep,
+  120 workout minutes a day). A cap never sits below the goal's own target.
+- **Winners:** coupons and friend rewards get the winner from settlement, which reads
+  `PactStanding` (rank 1). They don't compute places themselves.
+- **Missing days and rest days follow Jay's decisions** above (missing = 0 / −1 in
+  improvement; rest days excused, exercise goals only), not "skipped" / "counts as success".
+- **Ranking modes:** completion, improvement and raw. Bilal adds completion on his side.
+- **One rules table:** the `GoalRule` model in `DB/goal_DB/`, with Bilal's extra columns added.
+- **One metric catalogue:** `DB/bioprofiles_DB/metrics.py`. Rules may use only its names.
+- **`recovery_score` is private** (raw value never shown to others; progress and rank are).
+- Bilal's shared-file edits (`configs.py` `DB_PATH`, `ARCHITECTURE.md`, `ROLES.md`) are fine;
+  review them when his branch merges.
 
 ## Open
 

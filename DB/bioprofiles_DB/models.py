@@ -20,7 +20,7 @@ class DailyMetric(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="user.id", index=True)
     day: date = Field(index=True)  # local day in configs.TIMEZONE
-    metric: str = Field(index=True)  # catalogue name, e.g. "steps", "sleep_duration_h"
+    metric: str = Field(index=True)  # catalogue name, e.g. "steps", "sleep_duration_min"
     value: float
     source: str = "sensorbio"  # "sensorbio" or "simulated" (demo seed data)
     synced_at: datetime = Field(default_factory=utc_now)

@@ -7,7 +7,7 @@ their hackathon data consent, with raw-number sharing off (`DECISIONS.md`).
 
 ## 1. Before the demo (5 minutes, on the laptop you will present from)
 
-Put this line in `.env` (it turns on the person picker and the demo buttons):
+Put this line in `.env` (it turns on the demo accounts and the demo buttons):
 
 ```
 DEMO_MODE=true
@@ -17,12 +17,20 @@ Then, from the project folder:
 
 ```powershell
 .venv\Scripts\python -m data_sync.seed       # the 6 demo people (safe to rerun)
-.venv\Scripts\python -m demo.seed_pacts      # the 5 demo pacts (safe to rerun)
+.venv\Scripts\python -m demo.claim_account "Jay"   # each presenter: your name, your own email + password
+.venv\Scripts\python -m demo.seed_pacts      # the demo pacts (safe to rerun)
 .venv\Scripts\python -m demo.check           # must end with READY
 .venv\Scripts\python -m uvicorn main:app     # leave this running
 ```
 
-Open **http://127.0.0.1:8000** in the browser. (Git Bash works too: use `.venv/Scripts/python`.)
+**Claim your account before `demo.seed_pacts`.** It puts everyone who claimed into a finished
+pact of real participants only, scored on the last week of real data, with a real winner.
+Claiming changes nothing for anyone else. A pact that has already finished can't take new
+members, so anyone who claims later won't be in it.
+
+Open **http://127.0.0.1:8000** in the browser. (Git Bash works for the other commands: use
+`.venv/Scripts/python`. Run `demo.claim_account` in PowerShell: its hidden password prompt
+can hang in Git Bash.)
 
 `demo.check` also tells you:
 - **Which database the app is reading** (`Database: ...`). Everything you see comes from that
@@ -38,12 +46,17 @@ Open **http://127.0.0.1:8000** in the browser. (Git Bash works too: use `.venv/S
 If there is no data at all, the real participants need a sync first:
 `.venv\Scripts\python -m data_sync --days 14` (needs the SensorBio key; takes a few minutes).
 
+**Dates:** the demo pacts are dated around the last real data. The gym race's last day is
+**Dec 6**, so it stays active through Dec 6 and the app ends it automatically on Dec 7.
+
 ## 2. The demo, click by click (about 5 minutes)
 
 Every screen starts from the **Pacts** tab (bottom bar, or the BioPact logo).
-**Logging in:** only the six demo people can log in (real participants are in the pacts but
-have no account). Email **`<name>@demo.biopact`**, password **`biopact-demo`** for all six:
-`maya`, `leo`, `sam`, `priya`, `jordan`, `alex`. The login screen lists them under 🧪 *Demo accounts*.
+**Logging in:**
+- **Demo people:** email **`<name>@demo.biopact`**, password **`biopact-demo`** for all six:
+  `maya`, `leo`, `sam`, `priya`, `jordan`, `alex`. The login screen lists them under 🧪 *Demo accounts*.
+- **You (a real participant):** the email and password you chose in `demo.claim_account`.
+- Other real participants are in the pacts but can't log in unless they claimed an account.
 **To switch person:** click **Log out** (top right), then log in with the next email.
 (5 wrong passwords in a row lock that email for 15 minutes, so type carefully.)
 
@@ -94,6 +107,15 @@ have no account). Email **`<name>@demo.biopact`**, password **`biopact-demo`** f
 4. **Say:** "The sponsor pays for rewards, and the winner is whoever improved most, not
    whoever was fittest to begin with."
 
+### Step 6b. Real people, real result (log in as yourself)
+1. **Log out**, log in with the email and password you chose in `demo.claim_account`.
+2. Under *Finished*, click **Beat your normal steps**: six people from this hackathon,
+   ranked on how much each beat their own normal last week. Your row says **YOU**.
+3. **Say:** "That's us. Real wristband data from this weekend's participants, who agreed to
+   share it for the hackathon. Nobody here can see anyone else's step count, only places."
+4. If the winner is in the room and claimed an account, they log in and open their reward
+   (`demo.check` says who). Otherwise say "...and congratulations to whoever took 1st."
+
 ### Step 7 (optional). Make a new pact live (any demo account)
 1. Click the **New** tab.
 2. Type a goal in your own words, e.g. *"I want to go to bed at the same time every night"*,
@@ -102,7 +124,19 @@ have no account). Email **`<name>@demo.biopact`**, password **`biopact-demo`** f
 3. **Say:** "Claude turns any goal into something the wristband can measure, and refuses
    unsafe ones." Click **Looks right**, choose **Friends**, then **Make the pact**.
 
-## 3. Don't click during the demo
+## 3. If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| `demo.check` says NOT READY | Run the command it shows after `<-`, then `demo.check` again. |
+| "That email and password don't match" for you | Rerun `demo.claim_account "<your name>"`: it sets a new password. |
+| "Too many tries" | That email is locked for 15 minutes. Use another demo account meanwhile, or restart the app (stop with Ctrl+C, start again). |
+| You aren't in the real pact | You claimed after `demo.seed_pacts` made it. It can't take new members: show it from a claimed teammate's login, or skip step 6b. |
+| "Address already in use" when starting | The app is already running in another window: use that one, or add `--port 8001` and open http://127.0.0.1:8001. |
+| Pages show nothing / "Please log in" | Reload the page, then log in again. |
+| Want pseudonyms on the projector | Use the "Participant N" copy (see section 1) and run claim + seed on it. Your own row still says YOU. |
+
+## 4. Don't click during the demo
 
 - **↻ Sync my wristband**: with a SensorBio key it takes a couple of minutes.
 - **Demo: skip to the end** (on a pact) and **Start/end pacts on schedule** (on Pacts): they
@@ -110,7 +144,7 @@ have no account). Email **`<name>@demo.biopact`**, password **`biopact-demo`** f
   Priya's **Meditate most days**.
 - **Run matchmaking**: nobody is waiting in the queue, so it does nothing visible.
 
-## 4. Other talking points
+## 5. Other talking points
 
 - **Privacy:** heart rate, HRV, stress and recovery are never shown to anyone else. Raw
   numbers only in head-to-head races everyone opted into.
@@ -128,6 +162,7 @@ have no account). Email **`<name>@demo.biopact`**, password **`biopact-demo`** f
 | Three workouts a week | race (raw) | Sam, Alex, Leo | the overtraining cap, excused rest days |
 | Meditate most days | % of goal (solo) | Priya | a solo pact |
 | Beat your normal steps (finished) | beat your normal | Maya, Leo, Jordan, Alex | Maya won: reward, coupon |
+| Beat your normal steps (finished, real) | beat your normal | 6 real participants, claimed accounts first | a real winner from real data |
 
 Who sees which pacts: **Maya** steps + finished (won); **Leo** steps, race + finished;
 **Sam** race; **Priya** sleep + meditation; **Alex** sleep, race + finished; **Jordan** sleep + finished.

@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 import configs
 from login_consent import routes as login_routes
+from login_consent import service as login_service
 from login_consent.db import engine, local_today, session_scope
 from login_consent.routes import current_user
 from messaging import routes as messaging_routes
@@ -52,6 +53,9 @@ def _advance_pacts() -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     engine()  # create tables
+    if configs.DEMO_MODE:  # demo people log in as <name>@demo.biopact
+        with session_scope() as session:
+            login_service.ensure_demo_accounts(session)
     for _, seed_module, seed_fn in OPTIONAL_ROUTERS:
         if seed_module:
             try:

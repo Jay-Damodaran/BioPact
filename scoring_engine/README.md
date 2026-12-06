@@ -31,6 +31,8 @@ from scoring_engine.tiers import compute_tiers
 For other modules:
 - **goal_compiler** calls `scoring_engine.interface` (user IDs are our `User.id`, as text or int).
   `preview(rule, user_id, days, mode)` scores a rule on past days exactly as a pact would and writes nothing.
+- **pact_services** calls `interface.check_eligibility(rule, user_id)` before someone creates or joins a
+  pact: `[]` means fine, otherwise messages to show them (no usable normal for a relative goal).
 - **Settlement** reads `PactStanding` (latest `as_of`); `rank == 1` gets the reward.
 - **The app** shows `progress`, `points` and `rank`. Never show another person's `raw_value`
   unless their consent allows it, and never raw `resting_hr_bpm`, `resting_hrv_ms` or `recovery_score`.

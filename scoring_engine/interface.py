@@ -8,6 +8,7 @@ user, never to someone else, and never put them in logs.
     get_baselines(user_id)                 -> {"<metric>": usual value}
     get_low_recovery_dates(user_id, days)  -> ["YYYY-MM-DD", ...]
     preview(rule, user_id, days, mode)     -> per-day results + summary ("test on my past data")
+    check_eligibility(rule, user_id)       -> reasons this person can't use the goal ([] = fine)
 """
 from datetime import date, timedelta
 from functools import lru_cache
@@ -21,6 +22,7 @@ from DB.pacts_DB.models import RankingMode
 from scoring_engine import store
 from scoring_engine.baselines import compute_baseline
 from scoring_engine.rule_adapter import parse_rule, resolve_mode
+from scoring_engine.spec import TargetKind
 from scoring_engine.run import BASELINE_LOOKBACK_DAYS, RECOVERY_METRIC, score_members, yesterday
 from scoring_engine.safeguards import LOW_RECOVERY_SCORE
 
@@ -111,3 +113,50 @@ def preview(rule: Union[str, dict[str, Any]], user_id: UserRef, days: int = DEFA
             "total": result.total,
         },
     }
+
+
+_LABELS = {"sleep_duration_min": "sleep", "sleep_midpoint_min": "sleep midpoint",
+           "sleep_onset_min": "bedtime", "wake_time_min": "wake-up time",
+           "step_distance_mi": "walking distance", "step_active_min": "active minutes",
+           "sleep_efficiency_pct": "sleep efficiency", "sleep_latency_min": "time to fall asleep"}
+_SUFFIXES = {"_min": " minutes", "_pct": "", "_mi": " miles", "_bpm": "", "_ms": "", "_brpm": ""}
+
+
+def _label(metric: str) -> str:
+    """A short, number-free name for messages: meditation_minutes -> "meditation minutes"."""
+    if metric in _LABELS:
+        return _LABELS[metric]
+    for suffix, words in _SUFFIXES.items():
+        if metric.endswith(suffix):
+            return (metric[: -len(suffix)] + words).replace("_", " ")
+    return metric.replace("_", " ")
+
+
+def check_eligibility(rule: Union[str, dict[str, Any]], user_id: UserRef, *,
+                      engine: Optional[Engine] = None, as_of: Optional[date] = None) -> list[str]:
+    """Reasons this person can't create or join a pact with this goal; [] means they can.
+
+    Goals relative to the person's normal ("% of normal", "within X of usual") need a
+    normal: at least 3 days of data in the last 28. A "% of normal" goal also needs a
+    normal above 0, or it would be met without doing anything. Messages are written for
+    the person themselves (they mention their own data only) and contain no numbers.
+    Raises RuleError if the rule can't be scored at all.
+    """
+    spec = parse_rule(rule)
+    relative = [c for c in spec.conditions if c.target_kind is not TargetKind.ABSOLUTE]
+    if not relative:
+        return []
+    window = _window(BASELINE_LOOKBACK_DAYS, as_of)
+    series = _series(engine, _user(user_id), {c.metric for c in relative}, window[0], window[-1])
+    problems = []
+    for metric in dict.fromkeys(c.metric for c in relative):
+        label = _label(metric)
+        stats = compute_baseline(series.get(metric, {}).values())
+        percent = any(c.metric == metric and c.target_kind is TargetKind.PERCENT_OF_BASELINE for c in relative)
+        if stats is None:
+            problems.append(f"We don't know your normal for {label} yet (it takes a few days of "
+                            "wearing your band). Pick a goal with a fixed target instead.")
+        elif percent and stats.center <= 0:
+            problems.append(f"Your normal for {label} is zero, so a percentage of it would be met "
+                            "without doing anything. Pick a goal with a fixed target instead.")
+    return problems

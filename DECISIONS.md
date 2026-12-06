@@ -182,6 +182,16 @@ How `bilal/ai-rewards` was changed to fit the split above:
   or someone whose normal is 0 meets it every day. The old goal_compiler floors are listed in
   `goal_compiler/README.md` ("For Jay").
 
+## Goals relative to a normal (Jay, Dec 5)
+
+- **No usable normal, no relative goal.** A person can't create or join a "% of normal" or
+  "within X of usual" pact without a normal (3+ days of data in the last 28), and can't use
+  "% of normal" when that normal is 0 (110% of 0 is met by doing nothing). Normals are
+  medians, so this also blocks "% of normal" for things done only on some days (e.g. running);
+  those goals should use a fixed target or "N days a week". `scoring_engine.interface.
+  check_eligibility(rule, user_id)` gives the reasons; pact creation and joining call it.
+- **Backstop in scoring:** a "% of normal" day against a normal of 0 scores as missing.
+
 ## Fair play (Jay, Dec 5)
 
 - **Three automatic checks** on activity and sleep metrics: impossible values, spikes (2x the
@@ -196,9 +206,6 @@ How `bilal/ai-rewards` was changed to fit the split above:
 
 ## Open
 
-- **"% of normal" with a normal of 0 (Jay, to do after fair_play):** 110% of 0 is 0, so
-  every day is met. Plan: a warning check in `scoring_engine.interface` for preview and
-  pact creation, and score "% of 0" as missing (not met). No per-metric minimums.
 - Login: our own users table vs "Sign in with SensorBio" (Reyan).
 - Moving the database path into `configs.py` (shared file, needs the team's OK).
 - Owners for the FastAPI entry point (`main.py`) and any repo-wide `tests/` folder.

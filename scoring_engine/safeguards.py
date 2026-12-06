@@ -1,10 +1,11 @@
-"""Healthy-play safeguards: the training load cap and excused rest days.
+"""Healthy-play safeguards: score caps, the training load cap and excused rest days.
 
 See DECISIONS.md, "Healthy-play safeguards".
 """
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
+from typing import Optional
 
 ACWR_LIMIT = 1.5  # acute:chronic workload ratio above which training stops counting
 ACUTE_DAYS = 7
@@ -49,3 +50,27 @@ def excused_days(days: Iterable[date], goal_met: Mapping[date, bool],
             excused.add(day)
             per_week[week] += 1
     return frozenset(excused)
+
+
+# Score caps: per-day values above these earn nothing extra, so overdoing it never pays.
+# Applied to "at least" goals on the primary metric. A target above its cap raises the cap.
+_PER_TYPE_MINUTES_CAP = 120.0
+_PER_TYPE_SESSIONS_CAP = 2.0
+SCORE_CAPS: dict[str, float] = {
+    "steps": 25000.0, "step_distance_mi": 12.0, "step_active_min": 180.0,
+    "active_calories": 1500.0, "workout_calories": 1200.0, "step_calories": 1200.0,
+    "workouts": _PER_TYPE_SESSIONS_CAP, "workout_minutes": _PER_TYPE_MINUTES_CAP,
+    "meditation_sessions": 3.0, "meditation_minutes": 60.0,
+    "sleep_duration_min": 540.0, "time_in_bed_min": 600.0, "light_sleep_min": 360.0,
+    "deep_sleep_min": 150.0, "rem_sleep_min": 150.0,
+    **{f"{kind}_{unit}": cap for kind in ("gym", "running", "cycling", "walking", "yoga", "pickleball")
+       for unit, cap in (("sessions", _PER_TYPE_SESSIONS_CAP), ("minutes", _PER_TYPE_MINUTES_CAP))},
+}
+
+
+def score_cap(metric: str, target: Optional[float]) -> Optional[float]:
+    """The cap for an "at least" goal on this metric, never below the goal's own target."""
+    cap = SCORE_CAPS.get(metric)
+    if cap is None:
+        return None
+    return max(cap, target) if target is not None else cap

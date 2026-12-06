@@ -155,3 +155,10 @@ def test_ranking_ties_and_missing_totals():
         return type("R", (), {"user_id": uid, "total": total})()
     ranks = rank_members([member(1, 0.5), member(2, 0.9), member(3, 0.9), member(4, None)], lower_wins=False)
     assert ranks == {2: 1, 3: 1, 1: 3, 4: 4}
+
+
+def test_cap_never_below_a_relative_target():
+    goal = spec(at_least("steps", 150, TargetKind.PERCENT_OF_BASELINE), cap=25000)
+    history = {d: 20000.0 for d in HISTORY_DAYS}  # target 30000 > cap
+    result = score(goal, RankingMode.COMPLETION, {d: 30000.0 for d in WEEK}, history)
+    assert result.total == 1.0 and not any(r.capped for r in result.days)

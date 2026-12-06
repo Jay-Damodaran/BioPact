@@ -84,13 +84,14 @@ def _baselines(spec: ScoringSpec, history: Mapping[str, Series],
     return out
 
 
-def _counted_primary(spec: ScoringSpec, day: date, value: float,
-                     load_history: Series) -> tuple[float, bool]:
+def _counted_primary(spec: ScoringSpec, day: date, value: float, load_history: Series,
+                     target: Optional[float]) -> tuple[float, bool]:
+    """The primary value after the load cap and score cap. The cap never sits below the target."""
     counted = value
     if spec.load_cap:
         counted = load_capped_value(day, counted, load_history)
-    if spec.cap is not None:
-        counted = min(counted, spec.cap) if not spec.lower_is_better else max(counted, spec.cap)
+    if spec.cap is not None and not spec.lower_is_better:
+        counted = min(counted, max(spec.cap, target or 0.0))
     return counted, counted != value
 
 
@@ -117,7 +118,8 @@ def _score_day(spec: ScoringSpec, mode: RankingMode, day: date, day_values: Mapp
                baselines: Mapping[str, BaselineStats], improvement_base: Optional[BaselineStats],
                load_history: Series) -> DayResult:
     primary = spec.primary
-    counted, capped = _counted_primary(spec, day, day_values[primary.metric], load_history)
+    counted, capped = _counted_primary(spec, day, day_values[primary.metric], load_history,
+                                       target_value(primary, baselines.get(primary.metric)))
     checked = {**day_values, primary.metric: counted}
     shares = [condition_share(c, checked[c.metric], baselines.get(c.metric)) for c in spec.conditions]
     if any(s is None for s in shares):  # a relative target with no baseline yet

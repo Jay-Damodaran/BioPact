@@ -18,6 +18,7 @@ When the format changes, rewrite parse_rule (and its tests) and nothing else.
 
 Engine-side choices (DECISIONS.md), not in the rule:
 - every ranking mode is allowed; the pact picks one, completion by default;
+- "at least" goals get a per-metric score cap (safeguards.SCORE_CAPS);
 - the load cap and rest-day excuses apply only to exercise goals, whatever
   `rest_day_credit` says, because a short night lowers the recovery score.
 """
@@ -26,6 +27,7 @@ from typing import Any, Optional, Union
 
 from DB.bioprofiles_DB.metrics import CATALOGUE
 from DB.pacts_DB.models import RankingMode
+from scoring_engine.safeguards import score_cap
 from scoring_engine.spec import Comparator, Condition, ScoringSpec, TargetKind
 
 SCORABLE_STATUSES = frozenset({"ok", "unsafe_softened"})
@@ -87,11 +89,14 @@ def parse_rule(raw: Union[str, dict[str, Any]]) -> ScoringSpec:
     days_required = _whole(rule.get("days_required"), "days_required", 1, period_days)
     primary = parsed[0]
     is_exercise = primary.metric in TRAINING_METRICS
+    at_least = primary.comparator is Comparator.AT_LEAST
+    absolute_target = primary.target if primary.target_kind is TargetKind.ABSOLUTE else None
     return ScoringSpec(
         conditions=parsed,
         days_required=days_required,
         period_days=period_days,
-        load_cap=is_exercise and primary.comparator is Comparator.AT_LEAST,
+        cap=score_cap(primary.metric, absolute_target) if at_least else None,
+        load_cap=is_exercise and at_least,
         rest_days=is_exercise and bool(rule.get("rest_day_credit")),
     )
 

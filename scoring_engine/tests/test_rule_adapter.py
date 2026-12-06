@@ -76,3 +76,12 @@ def test_resolve_mode():
     assert resolve_mode(spec, "improvement") is RankingMode.IMPROVEMENT
     with pytest.raises(ValueError):
         resolve_mode(spec, "fastest")
+
+
+def test_at_least_goals_get_default_cap_never_below_target():
+    assert parse_rule(rule(cond("steps", "at_least", 10000))).cap == 25000
+    assert parse_rule(rule(cond("steps", "at_least", 30000))).cap == 30000
+    assert parse_rule(rule(cond("steps", "at_least", 110, "percent_of_baseline"))).cap == 25000
+    assert parse_rule(SEVEN_TO_NINE).cap == 540
+    assert parse_rule(rule(cond("sleep_latency_min", "at_most", 15))).cap is None
+    assert parse_rule(rule(cond("sleep_score", "at_least", 80))).cap is None  # already 0-100

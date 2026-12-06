@@ -4,17 +4,21 @@ Days are scored only once complete: by default up to yesterday (configs.TIMEZONE
 """
 import logging
 from datetime import date, datetime, timedelta
+from collections.abc import Sequence
 from typing import Optional
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.engine import Engine
+from sqlmodel import Session
 
 import configs
 from DB.engine import session_scope
 from scoring_engine import store
 from scoring_engine.daily import MemberResult, score_member
 from scoring_engine.ranking import lower_total_wins, rank_members
+from DB.pacts_DB.models import RankingMode
 from scoring_engine.rule_adapter import RuleError, parse_rule, resolve_mode
+from scoring_engine.spec import ScoringSpec
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +50,22 @@ def _rows(pact_id: int, results: list[MemberResult], ranks: dict[int, int], as_o
     return scores, standings, baselines
 
 
+def score_members(session: Session, spec: ScoringSpec, mode: RankingMode, members: Sequence[int],
+                  days: Sequence[date]) -> list[MemberResult]:
+    """Score members over consecutive days, using the 28 days before as history. Writes nothing."""
+    start = days[0]
+    table = store.load_metrics(session, members, {*spec.metrics, RECOVERY_METRIC},
+                               start - timedelta(days=BASELINE_LOOKBACK_DAYS), days[-1])
+    results = []
+    for user_id in members:
+        mine = table.get(user_id, {})
+        history = {m: {d: v for d, v in mine.get(m, {}).items() if d < start} for m in spec.metrics}
+        values = {m: {d: v for d, v in mine.get(m, {}).items() if d >= start} for m in spec.metrics}
+        results.append(score_member(spec, mode, user_id, days, values, history,
+                                    mine.get(RECOVERY_METRIC, {})))
+    return results
+
+
 def score_pact(engine: Engine, pact_id: int, as_of: Optional[date] = None) -> list[MemberResult]:
     """Score one pact up to as_of (default: yesterday). Raises RuleError for unscorable rules."""
     as_of = as_of or yesterday()
@@ -56,19 +76,7 @@ def score_pact(engine: Engine, pact_id: int, as_of: Optional[date] = None) -> li
         days = pact_days(pact.start_date, pact.end_date, as_of)
         if not days or not members:
             return []
-        history_start = pact.start_date - timedelta(days=BASELINE_LOOKBACK_DAYS)
-        table = store.load_metrics(session, members, {*spec.metrics, RECOVERY_METRIC},
-                                   history_start, days[-1])
-
-        results = []
-        for user_id in members:
-            mine = table.get(user_id, {})
-            history = {m: {d: v for d, v in mine.get(m, {}).items() if d < pact.start_date}
-                       for m in spec.metrics}
-            values = {m: {d: v for d, v in mine.get(m, {}).items() if d >= pact.start_date}
-                      for m in spec.metrics}
-            results.append(score_member(spec, mode, user_id, days, values, history,
-                                        mine.get(RECOVERY_METRIC, {})))
+        results = score_members(session, spec, mode, members, days)
         ranks = rank_members(results, lower_total_wins(spec, mode))
 
         scores, standings, baselines = _rows(pact_id, results, ranks, days[-1],

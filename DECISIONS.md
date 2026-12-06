@@ -132,6 +132,9 @@ Agreed after reviewing Bilal's `bilal/ai-rewards` branch:
   for "test this rule on my past data", plus `get_daily_values`, `get_baselines` and
   `get_low_recovery_dates`. Calls go one way: goal_compiler → scoring_engine. The scoring
   engine reads rules from the database and never calls goal_compiler.
+- **Score caps live in the engine**, not the rule (Bilal's format has no cap field):
+  `safeguards.SCORE_CAPS` per metric for "at least" goals (e.g. 25,000 steps, 9 h sleep,
+  120 workout minutes a day). A cap never sits below the goal's own target.
 - **Winners:** coupons and friend rewards get the winner from settlement, which reads
   `PactStanding` (rank 1). They don't compute places themselves.
 - **Missing days and rest days follow Jay's decisions** above (missing = 0 / −1 in

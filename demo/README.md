@@ -7,7 +7,7 @@ their hackathon data consent, with raw-number sharing off (`DECISIONS.md`).
 
 ## 1. Before the demo (5 minutes, on the laptop you will present from)
 
-Put this line in `.env` (it turns on the person picker and the demo buttons):
+Put this line in `.env` (it turns on the demo accounts and the demo buttons):
 
 ```
 DEMO_MODE=true
@@ -44,12 +44,17 @@ Open **http://127.0.0.1:8000** in the browser. (Git Bash works too: use `.venv/S
 If there is no data at all, the real participants need a sync first:
 `.venv\Scripts\python -m data_sync --days 14` (needs the SensorBio key; takes a few minutes).
 
+**Dates:** the demo pacts are dated around the last real data. The gym race's last day is
+**Dec 6**, so it stays active through Dec 6 and the app ends it automatically on Dec 7.
+
 ## 2. The demo, click by click (about 5 minutes)
 
 Every screen starts from the **Pacts** tab (bottom bar, or the BioPact logo).
-**Logging in:** only the six demo people can log in (real participants are in the pacts but
-have no account). Email **`<name>@demo.biopact`**, password **`biopact-demo`** for all six:
-`maya`, `leo`, `sam`, `priya`, `jordan`, `alex`. The login screen lists them under 🧪 *Demo accounts*.
+**Logging in:**
+- **Demo people:** email **`<name>@demo.biopact`**, password **`biopact-demo`** for all six:
+  `maya`, `leo`, `sam`, `priya`, `jordan`, `alex`. The login screen lists them under 🧪 *Demo accounts*.
+- **You (a real participant):** the email and password you chose in `demo.claim_account`.
+- Other real participants are in the pacts but can't log in unless they claimed an account.
 **To switch person:** click **Log out** (top right), then log in with the next email.
 (5 wrong passwords in a row lock that email for 15 minutes, so type carefully.)
 
@@ -117,7 +122,19 @@ have no account). Email **`<name>@demo.biopact`**, password **`biopact-demo`** f
 3. **Say:** "Claude turns any goal into something the wristband can measure, and refuses
    unsafe ones." Click **Looks right**, choose **Friends**, then **Make the pact**.
 
-## 3. Don't click during the demo
+## 3. If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| `demo.check` says NOT READY | Run the command it shows after `<-`, then `demo.check` again. |
+| "That email and password don't match" for you | Rerun `demo.claim_account "<your name>"`: it sets a new password. |
+| "Too many tries" | That email is locked for 15 minutes. Use another demo account meanwhile, or restart the app (stop with Ctrl+C, start again). |
+| You aren't in the real pact | You claimed after `demo.seed_pacts` made it. It can't take new members: show it from a claimed teammate's login, or skip step 6b. |
+| "Address already in use" when starting | The app is already running in another window: use that one, or add `--port 8001` and open http://127.0.0.1:8001. |
+| Pages show nothing / "Please log in" | Reload the page, then log in again. |
+| Want pseudonyms on the projector | Use the "Participant N" copy (see section 1) and run claim + seed on it. Your own row still says YOU. |
+
+## 4. Don't click during the demo
 
 - **↻ Sync my wristband**: with a SensorBio key it takes a couple of minutes.
 - **Demo: skip to the end** (on a pact) and **Start/end pacts on schedule** (on Pacts): they
@@ -125,7 +142,7 @@ have no account). Email **`<name>@demo.biopact`**, password **`biopact-demo`** f
   Priya's **Meditate most days**.
 - **Run matchmaking**: nobody is waiting in the queue, so it does nothing visible.
 
-## 4. Other talking points
+## 5. Other talking points
 
 - **Privacy:** heart rate, HRV, stress and recovery are never shown to anyone else. Raw
   numbers only in head-to-head races everyone opted into.

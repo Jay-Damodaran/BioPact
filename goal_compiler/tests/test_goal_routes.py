@@ -65,6 +65,16 @@ def test_preview_uses_the_scoring_engine(client, fake_agent, goal_db):
     assert resp.status_code == 200, out
     assert len(out["days"]) == 7 and out["mode"] == "completion"
     assert out["summary"]["days_met"] == 2 and out["summary"]["days_with_data"] == 3
+    assert out["eligibility_problems"] == []  # a fixed target needs no normal
+
+
+def test_preview_says_when_a_relative_goal_wont_work(client, fake_agent, goal_db):
+    fake_agent.rules = [make_rule(kind="percent_of_baseline", target=110, rest=False)]
+    rid = client.post("/goals/compile", json={"goal_text": "walk 10% more"}).json()["rule_id"]
+    user_id = _user_with_steps(goal_db, {0: 9000, 1: 5000})  # 2 days: too few for a normal
+    out = client.post(f"/goals/{rid}/preview", json={"days": 7}, headers={"X-User-Id": str(user_id)}).json()
+    assert len(out["eligibility_problems"]) == 1 and "normal" in out["eligibility_problems"][0]
+    assert len(out["days"]) == 7  # still scored, so the person sees their days
 
 
 def test_preview_needs_a_user_and_a_trackable_goal(client, fake_agent):

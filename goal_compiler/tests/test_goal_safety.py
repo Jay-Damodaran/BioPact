@@ -40,6 +40,14 @@ def test_disallowed_pair_is_structural():
     assert issues[0].kind == "structural"
 
 
+@pytest.mark.parametrize("metric", ["workout_minutes", "meditation_minutes", "running_minutes", "yoga_minutes"])
+def test_no_percent_of_normal_for_some_days_activities(metric):
+    # their normal (median day) is 0 for most people, so "% of normal" means nothing
+    _, issues = check_rule(make_rule(metric=metric, kind="percent_of_baseline", target=120), CAT)
+    assert [i.kind for i in issues] == ["structural"]
+    assert ("at_least", "percent_of_baseline") in LIMITS["steps"]  # daily metrics keep it
+
+
 def test_out_of_range_target_is_softened():
     rule = make_rule(metric="sleep_duration_min", comparator="at_most", kind="absolute", target=300,
                      category="sleep", rest=False)

@@ -228,6 +228,15 @@ How `bilal/ai-rewards` was changed to fit the split above:
 - Each move is a `TierMove` row (one per person and pact), so a pact never moves anyone
   twice. People with a move are no longer re-placed by data. Runs in every refresh.
 
+## Next step: a better "normal" for some-days activities (Jay, Dec 5)
+
+- A normal is the median day, so for workouts and meditation it is 0 for anyone doing them
+  fewer than 4 days a week (real data: 1 of 21 people has a workout normal above 0). For the
+  demo, "% of normal" is blocked for these metrics (goal_compiler) and they use fixed
+  targets with days per week; check_eligibility still blocks anyone without a usable normal.
+- **Next step:** measure these normals as a weekly total, or the median of active days, so
+  "% of normal" works for anyone who has done the activity. Then lift the blanket block.
+
 ## Open
 
 - Login: our own users table vs "Sign in with SensorBio" (Reyan).

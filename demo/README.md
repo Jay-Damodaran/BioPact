@@ -17,10 +17,16 @@ Then, from the project folder:
 
 ```powershell
 .venv\Scripts\python -m data_sync.seed       # the 6 demo people (safe to rerun)
-.venv\Scripts\python -m demo.seed_pacts      # the 5 demo pacts (safe to rerun)
+.venv\Scripts\python -m demo.claim_account "Jay"   # each presenter: your name, your own email + password
+.venv\Scripts\python -m demo.seed_pacts      # the demo pacts (safe to rerun)
 .venv\Scripts\python -m demo.check           # must end with READY
 .venv\Scripts\python -m uvicorn main:app     # leave this running
 ```
+
+**Claim your account before `demo.seed_pacts`.** It puts everyone who claimed into a finished
+pact of real participants only, scored on the last week of real data, with a real winner.
+Claiming changes nothing for anyone else. A pact that has already finished can't take new
+members, so anyone who claims later won't be in it.
 
 Open **http://127.0.0.1:8000** in the browser. (Git Bash works too: use `.venv/Scripts/python`.)
 
@@ -94,6 +100,15 @@ have no account). Email **`<name>@demo.biopact`**, password **`biopact-demo`** f
 4. **Say:** "The sponsor pays for rewards, and the winner is whoever improved most, not
    whoever was fittest to begin with."
 
+### Step 6b. Real people, real result (log in as yourself)
+1. **Log out**, log in with the email and password you chose in `demo.claim_account`.
+2. Under *Finished*, click **Beat your normal steps**: six people from this hackathon,
+   ranked on how much each beat their own normal last week. Your row says **YOU**.
+3. **Say:** "That's us. Real wristband data from this weekend's participants, who agreed to
+   share it for the hackathon. Nobody here can see anyone else's step count, only places."
+4. If the winner is in the room and claimed an account, they log in and open their reward
+   (`demo.check` says who). Otherwise say "...and congratulations to whoever took 1st."
+
 ### Step 7 (optional). Make a new pact live (any demo account)
 1. Click the **New** tab.
 2. Type a goal in your own words, e.g. *"I want to go to bed at the same time every night"*,
@@ -128,6 +143,7 @@ have no account). Email **`<name>@demo.biopact`**, password **`biopact-demo`** f
 | Three workouts a week | race (raw) | Sam, Alex, Leo | the overtraining cap, excused rest days |
 | Meditate most days | % of goal (solo) | Priya | a solo pact |
 | Beat your normal steps (finished) | beat your normal | Maya, Leo, Jordan, Alex | Maya won: reward, coupon |
+| Beat your normal steps (finished, real) | beat your normal | 6 real participants, claimed accounts first | a real winner from real data |
 
 Who sees which pacts: **Maya** steps + finished (won); **Leo** steps, race + finished;
 **Sam** race; **Priya** sleep + meditation; **Alex** sleep, race + finished; **Jordan** sleep + finished.

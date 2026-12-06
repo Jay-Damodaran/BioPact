@@ -211,6 +211,10 @@ How `bilal/ai-rewards` was changed to fit the split above:
   the hackathon's form), knowing teams would build with it. Their consent records in the
   app are created on that basis, with raw-number sharing off: other members see progress
   and rank, not step counts or hours.
+- **Real logins for real participants (Dec 6):** a participant at the hackathon can claim
+  their own record with their own email and password (`python -m demo.claim_account`). There
+  is no shared password for real people. Claimed people go first into a real-only finished
+  pact (real data, real winner), so the demo shows real people and a real result.
 - **Names:** replay output and the demo database use "Participant N"; demo people keep
   their demo names. Switching to real names needs everyone's OK to be shown by name.
 - **Season replay** (`scoring_engine/replay.py`, `GET /replay`) ranks everyone's real days

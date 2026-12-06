@@ -58,6 +58,10 @@ PLANS = (
     # participants have no login.
     PactPlan("maya-won-steps", "Beat your normal steps", PactMode.FRIENDS, RankingMode.IMPROVEMENT,
              start=-8, length=7, demo_members=("maya", "leo", "jordan", "alex"), settle=True),
+    # Real participants only, real winner. People who claimed an account (demo.claim_account)
+    # are put in first, so they can log in and see their real result.
+    PactPlan("real-week-steps", "Beat your normal steps", PactMode.FRIENDS, RankingMode.IMPROVEMENT,
+             start=-8, length=7, demo_members=(), real_members=6, settle=True),
 )
 
 
@@ -114,9 +118,38 @@ def _ensure_consent(session: Session, user_id: int) -> None:
         consent.record_consent(session, user_id, share_progress=True, share_raw_values=False)
 
 
-def _exists(session: Session, creator: int, rule_id: int, start: date) -> Optional[int]:
-    return session.exec(select(Pact.id).where(Pact.creator_id == creator, Pact.goal_rule_id == rule_id,
-                                              Pact.start_date == start)).first()
+def _exists(session: Session, plan: PactPlan, creator: Optional[int], rule_id: int,
+            start: date) -> Optional[int]:
+    """This plan's pact, if made before: same goal and dates, and the same demo creator
+    (real-only pacts: a creator who isn't a demo person)."""
+    demo_ids = set(_demo_ids(session).values())
+    for pact in session.exec(select(Pact).where(
+            Pact.goal_rule_id == rule_id, Pact.start_date == start,
+            Pact.end_date == start + timedelta(days=plan.length - 1))):
+        if (pact.creator_id == creator) if creator else (pact.creator_id not in demo_ids):
+            return pact.id
+    return None
+
+
+def claimed_accounts(session: Session) -> list[int]:
+    """Real participants who claimed an account (demo.claim_account), oldest first."""
+    from DB.users_DB.models import Credential
+    return list(session.exec(
+        select(Credential.user_id).join(User, User.id == Credential.user_id)
+        .where(User.sensorbio_user_id.is_not(None), User.sensorbio_user_id.not_like(f"{DEMO_PREFIX}%"))
+        .order_by(Credential.id)))
+
+
+def saved_anchor(session: Session, rules: dict[str, tuple[int, str]]) -> Optional[date]:
+    """The anchor an earlier run used (from its first pact), so reruns line up after new syncs."""
+    first = PLANS[0]
+    creator = _demo_ids(session).get(first.demo_members[0])
+    if creator is None or first.rule_title not in rules:
+        return None
+    start = session.exec(select(Pact.start_date).where(
+        Pact.creator_id == creator, Pact.goal_rule_id == rules[first.rule_title][0],
+        Pact.mode == first.mode).order_by(Pact.id)).first()
+    return start - timedelta(days=first.start) if start else None
 
 
 def _members(session: Session, plan: PactPlan, rule_json: str, demo: dict[str, int],
@@ -125,7 +158,11 @@ def _members(session: Session, plan: PactPlan, rule_json: str, demo: dict[str, i
     people = [demo[k] for k in plan.demo_members if k in demo]
     if plan.real_members:
         window_start = start - timedelta(days=28)
-        for user_id in _real_candidates(session, plan.real_metric, window_start, anchor):
+        candidates = _real_candidates(session, plan.real_metric, window_start, anchor)
+        if not plan.demo_members:  # real-only pact: people who can log in go first
+            claimed = [u for u in claimed_accounts(session) if u in candidates]
+            candidates = claimed + [u for u in candidates if u not in claimed]
+        for user_id in candidates:
             if len(people) - len(plan.demo_members) >= plan.real_members:
                 break
             if check_eligibility(rule_json, user_id, engine=session.get_bind(), as_of=start - timedelta(days=1)):
@@ -145,13 +182,17 @@ def _create(session: Session, plan: PactPlan, rule: tuple[int, str], demo: dict[
         out.note = f"demo people missing ({', '.join(missing)}): run python -m data_sync.seed"
         return out
     start = anchor + timedelta(days=plan.start)
-    creator = demo[plan.demo_members[0]]
-    existing = _exists(session, creator, rule_id, start)
+    creator = demo[plan.demo_members[0]] if plan.demo_members else None
+    existing = _exists(session, plan, creator, rule_id, start)
     if existing:
         out.pact_id, out.note = existing, "already there"
         out.members = len(session.exec(select(PactMember.id).where(PactMember.pact_id == existing)).all())
         return out
     people = _members(session, plan, rule_json, demo, start, anchor, out)
+    if not plan.demo_members and len(people) < 2:
+        out.note = "not enough real participants with data for this window"
+        return out
+    creator = creator or people[0]
     for user_id in people:
         _ensure_consent(session, user_id)
     pact = creation.create_pact(session, creator, rule_id, plan.mode, today=start,
@@ -174,7 +215,7 @@ def seed_pacts(engine: Engine, anchor: Optional[date] = None, plans=PLANS) -> li
     coupons.seed_offers()
     rules = _rule_ids()
     with session_scope(engine) as session:
-        anchor = anchor or default_anchor(session)
+        anchor = anchor or saved_anchor(session, rules) or default_anchor(session)
         demo = _demo_ids(session)
         outcomes = []
         for plan in plans:

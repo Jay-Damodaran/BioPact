@@ -204,6 +204,19 @@ How `bilal/ai-rewards` was changed to fit the split above:
 - **Reports use fixed reasons**, never free text, so no one types health details into them.
 - **Others see only "under review"**; the flagged person sees which metric and day.
 
+## Season replay and demo pacts (Jay, Dec 5)
+
+- **Real participants may appear in demo pacts (Jay).** Everyone in the SensorBio org,
+  Jay included, agreed to share their data for the hackathon (SensorBio app consent and
+  the hackathon's form), knowing teams would build with it. Their consent records in the
+  app are created on that basis, with raw-number sharing off: other members see progress
+  and rank, not step counts or hours.
+- **Names:** replay output and the demo database use "Participant N"; demo people keep
+  their demo names. Switching to real names needs everyone's OK to be shown by name.
+- **Season replay** (`scoring_engine/replay.py`, `GET /replay`) ranks everyone's real days
+  on preset goals under all three modes. Read-only. On Nov 29 - Dec 4, raw steps and
+  improvement crown different winners (sleep too). Demo people are left out by default.
+
 ## Open
 
 - Login: our own users table vs "Sign in with SensorBio" (Reyan).

@@ -90,10 +90,18 @@ struct Pact: Identifiable, Hashable {
     var rewardTitle: String
     var rewardHidden: Bool
     var ended = false
+    var startDate: Date? = nil
+    var notStarted = false   // a friends pact waiting for its start date (status "open")
+    var canInvite = false    // the server will make invite codes for it
 
-    /// "ends in 3 days", "ends today" or "ended".
+    /// "starts Mon", "ends in 3 days", "ends today" or "ended".
     var timeLeftText: String {
         if ended { return "ended" }
+        if notStarted, let startDate {
+            let formatter = DateFormatter()
+            formatter.dateFormat = Calendar.current.isDateInTomorrow(startDate) ? "'tomorrow'" : "EEE d MMM"
+            return "starts \(formatter.string(from: startDate))"
+        }
         if daysLeft <= 0 { return "ends today" }
         return "ends in \(daysLeft) \(daysLeft == 1 ? "day" : "days")"
     }

@@ -31,6 +31,7 @@ OPTIONAL_ROUTERS = [
     ("fair_play.routes", None, None),  # Jay: reports, under-review badges
     ("data_sync.routes", None, None),  # Jay: "Sync now"
     ("scoring_engine.routes", None, None),  # Jay: season replay
+    ("sensorbio_sdk.routes", None, None),  # Bilal: SDK tokens for the iPhone app
 ]
 
 

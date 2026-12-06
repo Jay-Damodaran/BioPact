@@ -96,6 +96,15 @@ extension View {
         #endif
     }
 
+    /// Invite codes: capitals, no autocorrect (iOS only).
+    @ViewBuilder func codeKeyboard() -> some View {
+        #if os(iOS)
+        self.textInputAutocapitalization(.characters).autocorrectionDisabled().keyboardType(.asciiCapable)
+        #else
+        self
+        #endif
+    }
+
     /// Email keyboard without auto-capitalisation (iOS only).
     @ViewBuilder func emailKeyboard() -> some View {
         #if os(iOS)

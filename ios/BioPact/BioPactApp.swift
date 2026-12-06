@@ -1,13 +1,25 @@
 import SwiftUI
+#if canImport(SensorBioSDK)
+import SensorBioSDK
+#endif
 
 @main
 struct BioPactApp: App {
     @State private var model = AppModel()
+    @State private var band = BandLink()
+
+    init() {
+        #if canImport(SensorBioSDK)
+        // Before anything touches the SDK: the hackathon org lives on SensorBio's production API.
+        SB_SDK.environment = .production
+        #endif
+    }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
+                .environment(band)
                 .tint(Palette.red)
         }
     }
@@ -40,10 +52,16 @@ struct RootView: View {
         // Every screen sets its own colours, so nothing else changes.
         .preferredColorScheme(tab == .pact ? .dark : .light)
         .sheet(isPresented: $composing) { ComposeGoalSheet() }
+        // Screens ask for a tab switch (e.g. "show the pact you just started") through the model.
+        .onChange(of: model.requestedTab) { _, requested in
+            guard let requested else { return }
+            tab = requested
+            model.requestedTab = nil
+        }
         .task { await model.refresh() }
     }
 }
 
 #Preview {
-    RootView().environment(AppModel())
+    RootView().environment(AppModel()).environment(BandLink())
 }

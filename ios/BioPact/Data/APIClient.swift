@@ -47,6 +47,10 @@ struct APIClient {
         try await send(path, method: "POST", body: try Self.encoder.encode(body))
     }
 
+    func delete<T: Decodable>(_ path: String, as type: T.Type = T.self) async throws -> T {
+        try await send(path, method: "DELETE", body: nil)
+    }
+
     private func send<T: Decodable>(_ path: String, method: String, body: Data?) async throws -> T {
         guard let url = URL(string: path, relativeTo: baseURL) else { throw APIError.badURL }
         var request = URLRequest(url: url)
@@ -80,7 +84,38 @@ struct DemoAccountsDTO: Decodable {
 struct MeDTO: Decodable {
     let id: Int
     let displayName: String
+    let demoMode: Bool?
 }
+
+/// A friend-invite code for a pact that hasn't started (POST /pacts/{id}/invites).
+struct InviteDTO: Decodable {
+    let code: String
+    let expiresAt: String
+}
+
+/// What a code leads to, before joining (GET /invites/{code}).
+struct InvitePreviewDTO: Decodable {
+    let id: Int
+    let title: String
+    let summary: String
+    let startDate: String
+    let endDate: String
+    let memberCount: Int
+    let maxMembers: Int?
+    let memberNames: [String]
+}
+
+/// A goal this person is waiting to be matched on (GET /match/queue).
+struct MatchQueueDTO: Decodable, Identifiable {
+    let goalRuleId: Int
+    let title: String
+    let waitingCount: Int
+    let needed: Int
+
+    var id: Int { goalRuleId }
+}
+
+struct QueueBody: Encodable { let goalRuleId: Int }
 
 struct PactDTO: Decodable {
     struct MemberDTO: Decodable {
@@ -105,6 +140,8 @@ struct PactDTO: Decodable {
     let mode: String
     let rankingMode: String?
     let endDate: String
+    let startDate: String?
+    let canInvite: Bool?
     let status: String?
     let members: [MemberDTO]
     let reward: RewardDTO
@@ -141,6 +178,13 @@ struct WalletEntryDTO: Decodable {
 
 struct CompileBody: Encodable { let goalText: String; let research: Bool }
 struct LoginBody: Encodable { let email: String; let password: String }
+
+/// A single-use SensorBio SDK token from our server (POST /sdk/token), for one SDK sign-in.
+struct SDKTokenDTO: Decodable {
+    let sdkToken: String
+    let organizationId: String
+    let sdkUserId: String
+}
 struct CreatePactBody: Encodable {
     let goalRuleId: Int
     let mode: String
@@ -173,7 +217,10 @@ extension Pact {
             },
             rewardTitle: dto.reward.hidden ? "Surprise reward" : (dto.reward.offer?.title ?? "Surprise reward"),
             rewardHidden: dto.reward.hidden,
-            ended: dto.status == "ended")
+            ended: dto.status == "ended",
+            startDate: dto.startDate.flatMap { formatter.date(from: $0) },
+            notStarted: dto.status == "open",
+            canInvite: dto.canInvite ?? false)
     }
 }
 

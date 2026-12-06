@@ -3,6 +3,15 @@
 <plist version="1.0">
 <dict>
 	<!-- Lets the app reach the BioPact server on the same Mac (http://localhost:8000) or the local network during the demo. -->
+	<!-- The SensorBio SDK connects to the wristband over Bluetooth and keeps syncing in the background. -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>BioPact uses Bluetooth to connect to your Sensor Bio wristband for live heart rate.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>BioPact uses Bluetooth to connect to your Sensor Bio wristband.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

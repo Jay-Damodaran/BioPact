@@ -19,6 +19,7 @@ Then, from the project folder:
 .venv\Scripts\python -m data_sync.seed       # the 6 demo people (safe to rerun)
 .venv\Scripts\python -m demo.claim_account "Jay"   # each presenter: your name, your own email + password
 .venv\Scripts\python -m demo.seed_pacts      # the demo pacts (safe to rerun)
+.venv\Scripts\python -m demo.tidy_pacts      # demo people leave leftover copies of demo pacts
 .venv\Scripts\python -m demo.check           # must end with READY
 .venv\Scripts\python -m uvicorn main:app     # leave this running
 ```
@@ -54,7 +55,7 @@ If there is no data at all, the real participants need a sync first:
 **On Jay's laptop** (where the real data is), make a copy to send:
 
 ```powershell
-.venv\Scripts\python -m demo.make_copy --keep "Jay"     # -> DB\dataiopact_share.db
+.venv\Scripts\python -m demo.make_copy --keep "Jay"     # -> DB\data\biopact_share.db
 ```
 
 It keeps all data, pacts and scores. Every real participant except the presenters named with
@@ -78,6 +79,7 @@ cp ~/Downloads/biopact_share.db DB/data/biopact.db
 grep -q "^DEMO_MODE=true" .env 2>/dev/null || echo "DEMO_MODE=true" >> .env
 
 .venv/bin/python -m demo.claim_account "Jay"          # Jay: your own email + a password
+.venv/bin/python -m demo.tidy_pacts                   # demo people leave leftover pacts (e.g. Maya's duplicate)
 .venv/bin/python -m demo.check                        # must end with READY
 .venv/bin/python -m uvicorn main:app --port 8000      # leave this running
 ```

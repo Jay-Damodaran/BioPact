@@ -225,17 +225,20 @@ struct PactView: View {
                 .font(.system(size: 17))
                 .foregroundStyle(Palette.secondary)
 
-            Button { confirmingLeave = true } label: {
-                Label("Leave this pact", systemImage: "rectangle.portrait.and.arrow.right")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Palette.red)
-            }
-            .buttonStyle(.plain)
-            .confirmationDialog("Leave \(pact.title)?", isPresented: $confirmingLeave, titleVisibility: .visible) {
-                Button("Leave pact", role: .destructive) { Task { await model.leavePact(pact) } }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("It disappears from your pacts and you stop being scored. You can't rejoin it.")
+            // Ended pacts keep their result, so there is nothing to leave (same as the web app).
+            if !pact.ended {
+                Button { confirmingLeave = true } label: {
+                    Label("Leave this pact", systemImage: "rectangle.portrait.and.arrow.right")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Palette.red)
+                }
+                .buttonStyle(.plain)
+                .confirmationDialog("Leave \(pact.title)?", isPresented: $confirmingLeave, titleVisibility: .visible) {
+                    Button("Leave pact", role: .destructive) { Task { await model.leavePact(pact) } }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("It disappears from your pacts and you stop being scored. You can't rejoin it.")
+                }
             }
         }
         .padding(.horizontal, Metrics.side)

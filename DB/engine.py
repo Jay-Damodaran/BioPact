@@ -19,9 +19,9 @@ from sqlmodel import Session, SQLModel, create_engine
 
 import configs
 
-# One file for every logical store (team decision). TODO: move to configs.DB_PATH
+# One file for every logical store (team decision); set DB_PATH in .env to move it.
 # once the team agrees to the shared-file change.
-DB_PATH: Path = configs.DB_DIR / "biopact.db"
+DB_PATH: Path = configs.DB_PATH
 IN_MEMORY = ":memory:"
 
 
@@ -36,9 +36,21 @@ def _register_models() -> None:
     from DB.users_DB import models as _users  # noqa: F401
 
 
+BUSY_TIMEOUT_MS = 15000  # wait this long for another writer instead of "database is locked"
+
+
 def _enable_sqlite_pragmas(dbapi_connection, _record) -> None:
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+    cursor.close()
+
+
+def _enable_wal(dbapi_connection, _record) -> None:
+    """File databases only: readers don't wait for writers (the background refresh writes
+    for minutes while the app serves requests). The setting is stored in the file."""
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA journal_mode=WAL")
     cursor.close()
 
 
@@ -59,6 +71,7 @@ def get_engine(path: Optional[str | Path] = None) -> Engine:
             connect_args={"check_same_thread": False},
             hide_parameters=True,  # keep health values out of error messages and logs
         )
+        event.listen(engine, "connect", _enable_wal)
     event.listen(engine, "connect", _enable_sqlite_pragmas)
     return engine
 

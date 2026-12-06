@@ -127,3 +127,14 @@ def test_created_at_is_utc(engine):
         user = _user(s)
         assert user.created_at.tzinfo == timezone.utc
         assert datetime.now(timezone.utc) - user.created_at < timedelta(seconds=5)
+
+
+def test_file_database_uses_wal_and_waits_when_busy(tmp_path):
+    from sqlalchemy import text
+
+    from DB.engine import BUSY_TIMEOUT_MS
+    engine = get_engine(tmp_path / "t.db")
+    with engine.connect() as conn:
+        assert conn.execute(text("PRAGMA journal_mode")).scalar() == "wal"
+        assert conn.execute(text("PRAGMA busy_timeout")).scalar() == BUSY_TIMEOUT_MS
+        assert conn.execute(text("PRAGMA foreign_keys")).scalar() == 1

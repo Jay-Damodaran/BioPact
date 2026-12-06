@@ -217,25 +217,6 @@ final class AppModel {
         return true
     }
 
-    /// Leaves a pact: it disappears from this person's pacts and they stop being scored.
-    /// The server allows it at any time with no penalty; there is no way back in.
-    @discardableResult
-    func leavePact(_ pact: Pact) async -> Bool {
-        if useLiveData {
-            do {
-                let _: OkDTO = try await api.post("/pacts/\(pact.id)/leave", body: APIClient.Empty())
-            } catch {
-                notice = "Couldn't leave the pact: \(Self.describe(error))"
-                return false
-            }
-        }
-        pacts.removeAll { $0.id == pact.id }
-        if selectedPactID == pact.id { selectedPactID = nil }
-        if useLiveData { await refresh() }
-        notice = "You left \(pact.title)."
-        return true
-    }
-
     /// Opens the Pact tab on this pact.
     func show(pactID: Int) {
         selectedPactID = pactID

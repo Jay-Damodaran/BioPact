@@ -50,7 +50,9 @@ def target_value(cond: Condition, baseline: Optional[BaselineStats]) -> Optional
     """The number a value is compared with. None when a needed baseline is missing."""
     if cond.target_kind is TargetKind.ABSOLUTE or cond.target_kind is TargetKind.DISTANCE_FROM_BASELINE:
         return cond.target
-    return baseline.center * cond.target / 100 if baseline is not None else None
+    if baseline is None or baseline.center <= 0:  # "% of 0" would be met by doing nothing
+        return None
+    return baseline.center * cond.target / 100
 
 
 def measured(cond: Condition, value: float, baseline: Optional[BaselineStats]) -> Optional[float]:

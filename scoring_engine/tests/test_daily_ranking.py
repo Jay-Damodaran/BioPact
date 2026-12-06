@@ -171,3 +171,10 @@ def test_load_cap_off_in_completion_and_never_blocks_the_goal():
     assert score(training, RankingMode.COMPLETION, four, hist).total == 1.0
     assert not any(r.capped for r in score(training, RankingMode.RAW, four, hist).days)
     assert any(r.capped for r in score(training, RankingMode.RAW, {d: 2.0 for d in WEEK}, hist).days)
+
+
+def test_percent_of_a_zero_normal_is_never_met_for_free():
+    goal = spec(at_least("meditation_minutes", 110, TargetKind.PERCENT_OF_BASELINE))
+    zeros = {d: 0.0 for d in HISTORY_DAYS}
+    result = score(goal, RankingMode.COMPLETION, {d: 0.0 for d in WEEK}, zeros)
+    assert result.total == 0.0 and not any(r.met for r in result.days)

@@ -182,6 +182,28 @@ How `bilal/ai-rewards` was changed to fit the split above:
   or someone whose normal is 0 meets it every day. The old goal_compiler floors are listed in
   `goal_compiler/README.md` ("For Jay").
 
+## Goals relative to a normal (Jay, Dec 5)
+
+- **No usable normal, no relative goal.** A person can't create or join a "% of normal" or
+  "within X of usual" pact without a normal (3+ days of data in the last 28), and can't use
+  "% of normal" when that normal is 0 (110% of 0 is met by doing nothing). Normals are
+  medians, so this also blocks "% of normal" for things done only on some days (e.g. running);
+  those goals should use a fixed target or "N days a week". `scoring_engine.interface.
+  check_eligibility(rule, user_id)` gives the reasons; pact creation and joining call it.
+- **Backstop in scoring:** a "% of normal" day against a normal of 0 scores as missing.
+
+## Fair play (Jay, Dec 5)
+
+- **Three automatic checks** on activity and sleep metrics: impossible values, spikes (2x the
+  person's recent best, 3x their normal, 14+ days of history) and shared bands (identical step
+  counts on 3+ days). Vitals are never flagged: an odd heart rate is a wellness matter.
+  The first spike rule (3x normal, 7 days of history) flagged 4-6 real participants after
+  Thanksgiving week; the stricter rule flags none.
+- **Removal needs reports from at least half of the other members AND an automatic flag**
+  during the pact. Reports alone (ganging up) or flags alone (false alarms) never remove anyone.
+- **Reports use fixed reasons**, never free text, so no one types health details into them.
+- **Others see only "under review"**; the flagged person sees which metric and day.
+
 ## Open
 
 - Login: our own users table vs "Sign in with SensorBio" (Reyan).

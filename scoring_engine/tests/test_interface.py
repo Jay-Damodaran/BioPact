@@ -69,3 +69,20 @@ def test_bad_user_and_bad_rule(setup):
     with pytest.raises(RuleError):
         interface.preview(rule(cond("happiness")), uid, engine=engine, as_of=AS_OF)
     assert interface.get_daily_values(uid + 99, 1, engine=engine, as_of=AS_OF)[0]["steps"] is None
+
+
+def test_eligibility_for_relative_goals(setup):
+    engine, uid = setup
+    percent_steps = rule(cond("steps", "at_least", 110, "percent_of_baseline"))
+    fixed = rule(cond("meditation_minutes", "at_least", 10))
+    percent_meditation = rule(cond("meditation_minutes", "at_least", 120, "percent_of_baseline"))
+    regular_bedtime = rule(cond("sleep_midpoint_min", "within", 45, "distance_from_baseline"))
+    check = lambda r: interface.check_eligibility(r, uid, engine=engine, as_of=AS_OF)
+    assert check(percent_steps) == [] and check(fixed) == []
+    [no_data] = check(percent_meditation)
+    assert "don't know your normal" in no_data
+    assert "don't know your normal" in check(regular_bedtime)[0]
+    with session_scope(engine) as s:
+        add_metric(s, uid, "meditation_minutes", {d: 0.0 for d in LAST_14})
+    [zero] = check(percent_meditation)
+    assert "is zero" in zero and not any(ch.isdigit() for ch in zero)

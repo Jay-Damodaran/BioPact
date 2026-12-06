@@ -116,7 +116,7 @@ struct PactSummaryCard: View {
             HStack {
                 TagChip(text: pact.category.label, symbol: pact.category.symbol)
                 Spacer()
-                Text("\(pact.daysLeft)d left").font(.system(size: 15)).foregroundStyle(Palette.secondary)
+                Text(pact.ended ? "Ended" : "\(pact.daysLeft)d left").font(.system(size: 15)).foregroundStyle(Palette.secondary)
             }
             Text(pact.title).font(.system(size: 24, weight: .semibold)).foregroundStyle(Palette.ink)
             if let me = pact.me {

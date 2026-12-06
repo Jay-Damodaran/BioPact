@@ -69,10 +69,12 @@ struct APIClient {
 // MARK: - Shapes the server sends (only the fields the app uses)
 
 struct ErrorDTO: Decodable { let detail: String? }
+struct OkDTO: Decodable { let ok: Bool }
 
-struct DemoUser: Decodable, Identifiable, Hashable {
-    let id: Int
-    let displayName: String
+/// Demo mode only: the demo people's emails and their shared password.
+struct DemoAccountsDTO: Decodable {
+    let emails: [String]
+    let password: String
 }
 
 struct MeDTO: Decodable {
@@ -103,6 +105,7 @@ struct PactDTO: Decodable {
     let mode: String
     let rankingMode: String?
     let endDate: String
+    let status: String?
     let members: [MemberDTO]
     let reward: RewardDTO
 }
@@ -137,7 +140,7 @@ struct WalletEntryDTO: Decodable {
 }
 
 struct CompileBody: Encodable { let goalText: String; let research: Bool }
-struct DemoLoginBody: Encodable { let userId: Int }
+struct LoginBody: Encodable { let email: String; let password: String }
 struct CreatePactBody: Encodable {
     let goalRuleId: Int
     let mode: String
@@ -149,7 +152,15 @@ struct CreatePactBody: Encodable {
 
 extension Pact {
     init(_ dto: PactDTO) {
-        let best = dto.members.compactMap(\.points).max() ?? 0
+        // Bars are relative to the group. "Beat your normal" points can be negative,
+        // so scale from the lowest score to the best one rather than from zero.
+        let scores = dto.members.compactMap(\.points)
+        let best = scores.max() ?? 0
+        let low = min(0, scores.min() ?? 0)
+        func progress(_ points: Double?) -> Double {
+            guard let points, best > low else { return 0 }
+            return max(0.04, (points - low) / (best - low))
+        }
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         self.init(
@@ -158,10 +169,11 @@ extension Pact {
             endDate: formatter.date(from: dto.endDate) ?? Date(),
             members: dto.members.map {
                 Member(id: $0.userId, name: $0.isMe ? "You" : $0.displayName, place: $0.place,
-                       progress: best > 0 ? max(0, ($0.points ?? 0) / best) : 0, isMe: $0.isMe)
+                       progress: progress($0.points), isMe: $0.isMe)
             },
             rewardTitle: dto.reward.hidden ? "Surprise reward" : (dto.reward.offer?.title ?? "Surprise reward"),
-            rewardHidden: dto.reward.hidden)
+            rewardHidden: dto.reward.hidden,
+            ended: dto.status == "ended")
     }
 }
 

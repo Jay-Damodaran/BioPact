@@ -95,4 +95,14 @@ extension View {
         self
         #endif
     }
+
+    /// Email keyboard without auto-capitalisation (iOS only).
+    @ViewBuilder func emailKeyboard() -> some View {
+        #if os(iOS)
+        self.keyboardType(.emailAddress).textContentType(.username)
+            .textInputAutocapitalization(.never).autocorrectionDisabled()
+        #else
+        self
+        #endif
+    }
 }

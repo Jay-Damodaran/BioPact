@@ -51,7 +51,7 @@ struct PactView: View {
                         Text(pact.title).font(.system(size: 34, weight: .bold))
                         Image(systemName: "chevron.right").font(.system(size: 22, weight: .semibold))
                     }
-                    Text("\(pact.mode) pact · ends in \(pact.daysLeft) \(pact.daysLeft == 1 ? "day" : "days")")
+                    Text("\(pact.mode) pact · \(pact.timeLeftText)")
                         .font(.system(size: 18))
                         .foregroundStyle(Color.white.opacity(0.85))
                 }
@@ -191,7 +191,7 @@ struct LeaderboardRow: View {
         .card(radius: 16, fill: member.isMe ? Palette.blush.opacity(0.55) : Color.white,
               stroke: Palette.hairline, shadow: false)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(member.place.map { "Place \($0)" } ?? "Not placed"), \(member.name), \(Int((member.progress * 100).rounded())) percent of the goal")
+        .accessibilityLabel("\(member.place.map { "Place \($0)" } ?? "Not placed"), \(member.name), \(Int((member.progress * 100).rounded())) percent of the way to the leader")
     }
 }
 

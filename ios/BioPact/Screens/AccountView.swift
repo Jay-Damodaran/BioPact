@@ -202,11 +202,14 @@ struct WristbandView: View {
     }
 }
 
-/// Live data or demo data, the server address, and signing in as a demo person.
+/// Live data or demo data, the server address, and logging in.
 struct ServerSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var address = ""
-    @State private var people: [DemoUser] = []
+    @State private var demo: DemoAccountsDTO?
+    @State private var email = ""
+    @State private var password = ""
+    @State private var working = false
 
     var body: some View {
         ScrollView {
@@ -227,33 +230,20 @@ struct ServerSettingsView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Server address").font(.system(size: 17, weight: .semibold))
-                    TextField("http://localhost:8000", text: $address)
-                        .textFieldStyle(.plain)
-                        .urlKeyboard()
-                        .font(.system(size: 18))
-                        .padding(14)
-                        .card(radius: 12, stroke: Palette.hairline, shadow: false)
+                    field("http://localhost:8000", text: $address).urlKeyboard()
                         .onSubmit { model.setServerURL(address) }
-                    Text("On the simulator, localhost reaches the server running on the same Mac.")
+                    Text("On the simulator, localhost reaches the server running on the same Mac. On a phone, use the Mac's address on the same Wi-Fi.")
                         .font(.system(size: 15)).foregroundStyle(Palette.secondary)
                 }
 
                 if model.useLiveData {
-                    PillButton(title: "Load demo people", style: .outline) {
-                        model.setServerURL(address)
-                        Task { people = await model.demoUsers() }
-                    }
-                    ForEach(people) { person in
-                        Button {
-                            Task { await model.signIn(as: person) }
-                        } label: {
-                            ChevronRow(title: person.displayName, subtitle: "Sign in as this person", titleSize: 18)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    if let notice = model.notice { NoticeBanner(text: notice) }
+                    loginForm
+                    demoPeople
+                    PillButton(title: "Log out", style: .outline) { Task { await model.logOut() } }
+                } else if let notice = model.notice {
+                    NoticeBanner(text: notice)
                 }
-
-                if let notice = model.notice { NoticeBanner(text: notice) }
             }
             .padding(Metrics.side)
             .padding(.bottom, Metrics.tabBarClearance)
@@ -262,5 +252,69 @@ struct ServerSettingsView: View {
         .onAppear { address = model.serverURL }
         .onDisappear { model.setServerURL(address) }
         .inlineTitle("Server")
+    }
+
+    private var loginForm: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Log in").font(.system(size: 20, weight: .semibold))
+            if model.displayName != "there" {
+                Text("Logged in as \(model.displayName).")
+                    .font(.system(size: 16)).foregroundStyle(Palette.secondary)
+            }
+            field("Email", text: $email).emailKeyboard()
+            SecureField("Password", text: $password)
+                .textFieldStyle(.plain)
+                .font(.system(size: 18))
+                .padding(14)
+                .card(radius: 12, stroke: Palette.hairline, shadow: false)
+            PillButton(title: working ? "Logging in…" : "Log in", fullWidth: true) {
+                logIn(email, password)
+            }
+            .disabled(working || email.isEmpty || password.isEmpty)
+            .opacity(email.isEmpty || password.isEmpty ? 0.5 : 1)
+        }
+    }
+
+    @ViewBuilder private var demoPeople: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Demo people").font(.system(size: 20, weight: .semibold))
+            if let demo {
+                ForEach(demo.emails, id: \.self) { address in
+                    Button { logIn(address, demo.password) } label: {
+                        ChevronRow(title: Self.name(of: address), subtitle: address, titleSize: 18)
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else {
+                Text("Works when the server runs with DEMO_MODE=true.")
+                    .font(.system(size: 15)).foregroundStyle(Palette.secondary)
+                PillButton(title: "Show demo people", style: .outline) {
+                    model.setServerURL(address)
+                    Task { demo = await model.demoAccounts() }
+                }
+            }
+        }
+    }
+
+    private func field(_ placeholder: String, text: Binding<String>) -> some View {
+        TextField(placeholder, text: text)
+            .textFieldStyle(.plain)
+            .font(.system(size: 18))
+            .padding(14)
+            .card(radius: 12, stroke: Palette.hairline, shadow: false)
+    }
+
+    private func logIn(_ email: String, _ password: String) {
+        model.setServerURL(address)
+        working = true
+        Task {
+            if await model.logIn(email: email, password: password) { self.password = "" }
+            working = false
+        }
+    }
+
+    /// "maya@demo.biopact" → "Maya"
+    static func name(of email: String) -> String {
+        (email.split(separator: "@").first.map(String.init) ?? email).capitalized
     }
 }

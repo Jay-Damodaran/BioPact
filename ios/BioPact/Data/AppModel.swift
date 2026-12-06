@@ -72,28 +72,43 @@ final class AppModel {
             coupons = wallet.map(Coupon.init)
             notice = nil
         } catch APIClient.APIError.status(401, _) {
-            notice = "Sign in as a demo person (Account → Server) to load live data."
+            notice = "Log in (Account → Server) to load live data."
         } catch {
             notice = "Showing demo data: \(error.localizedDescription)"
         }
     }
 
-    func demoUsers() async -> [DemoUser] {
+    /// Demo mode only: the server lists its demo people and their shared password.
+    func demoAccounts() async -> DemoAccountsDTO? {
         do {
-            return try await api.get("/auth/demo-users")
+            return try await api.get("/auth/demo-accounts")
+        } catch APIClient.APIError.status(404, _) {
+            notice = "The server isn't in demo mode, so log in with your own email and password."
         } catch {
-            notice = "Couldn't load people: \(error.localizedDescription)"
-            return []
+            notice = "Couldn't reach the server: \(error.localizedDescription)"
         }
+        return nil
     }
 
-    func signIn(as user: DemoUser) async {
+    /// Email and password login; the server keeps the session in a cookie.
+    @discardableResult
+    func logIn(email: String, password: String) async -> Bool {
         do {
-            let _: MeDTO = try await api.post("/auth/demo-login", body: DemoLoginBody(userId: user.id))
+            let _: MeDTO = try await api.post("/auth/login", body: LoginBody(email: email, password: password))
             await refresh()
+            return true
+        } catch APIClient.APIError.status(_, let detail) {
+            notice = detail.isEmpty ? "Couldn't log in." : detail
         } catch {
-            notice = "Couldn't sign in: \(error.localizedDescription)"
+            notice = "Couldn't log in: \(error.localizedDescription)"
         }
+        return false
+    }
+
+    func logOut() async {
+        let _: OkDTO? = try? await api.post("/auth/logout", body: APIClient.Empty())
+        loadDemoData()
+        notice = "Logged out. Showing demo data until you log in again."
     }
 
     // MARK: Goals

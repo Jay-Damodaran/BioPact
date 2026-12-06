@@ -89,6 +89,14 @@ struct Pact: Identifiable, Hashable {
     var members: [Member]
     var rewardTitle: String
     var rewardHidden: Bool
+    var ended = false
+
+    /// "ends in 3 days", "ends today" or "ended".
+    var timeLeftText: String {
+        if ended { return "ended" }
+        if daysLeft <= 0 { return "ends today" }
+        return "ends in \(daysLeft) \(daysLeft == 1 ? "day" : "days")"
+    }
 
     var me: Member? { members.first { $0.isMe } }
     var leader: Member? { members.filter { $0.place == 1 }.max { $0.progress < $1.progress } }
